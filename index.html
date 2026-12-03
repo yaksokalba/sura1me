@@ -22,7 +22,7 @@
   .hint{color:#9a9aa3;font-size:13px;margin:0 0 12px;text-align:center}
   .screen{max-width:480px;margin:0 auto}
   label{display:block;font-size:14px;color:#b8b8c0;margin:16px 0 6px}
-  input[type=text]{width:100%;font-size:18px;padding:14px;border-radius:12px;border:1px solid #3a3a42;background:#202026;color:#fff}
+  input[type=text],input[type=password]{width:100%;font-size:18px;padding:14px;border-radius:12px;border:1px solid #3a3a42;background:#202026;color:#fff}
   .big{display:block;width:100%;font-size:20px;font-weight:700;padding:18px;border-radius:14px;border:0;background:#f5a623;color:#1b1b1f;margin-top:14px}
   .big.alt{background:#2e2e36;color:#f2f2f4}
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:520px;margin:0 auto}
@@ -42,12 +42,26 @@
   .row button.go{background:#3ecf6e;color:#10261a}
   #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000c;padding:12px 18px;border-radius:12px;font-size:15px;display:none;max-width:90%}
   .empty{text-align:center;color:#6f6f78;margin-top:40px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:520px;margin:0 auto 12px}
+  .chip{padding:10px 16px;border-radius:999px;border:2px solid #3a3a42;background:#23232a;color:#f2f2f4;font-size:16px;font-weight:700}
+  .chip.sel{background:#f5a623;border-color:#f5a623;color:#1b1b1f}
+  .panel{max-width:480px;margin:0 auto}
+  .panel h2{font-size:20px;margin:6px 0 0}
+  .stepper{display:flex;align-items:center;gap:12px;margin-top:6px}
+  .stepper button{width:52px;height:52px;border-radius:14px;border:0;background:#2e2e36;color:#fff;font-size:26px;font-weight:700}
+  .stepper .n{font-size:30px;font-weight:800;min-width:56px;text-align:center}
+  .prow{display:flex;align-items:center;gap:8px;margin-top:8px}
+  .prow .pt{flex:1;background:#23232a;border:1px solid #34343c;border-radius:12px;padding:13px 14px;font-size:17px}
+  .prow button{width:46px;height:46px;border-radius:12px;border:0;background:#4a2a2a;color:#ff9a8f;font-size:20px;font-weight:700}
+  .addrow{display:flex;gap:8px;margin-top:10px}
+  .addrow button{padding:0 18px;border-radius:12px;border:0;background:#f5a623;color:#1b1b1f;font-size:16px;font-weight:700;white-space:nowrap}
 </style>
 </head>
 <body>
 <header>
   <h1 id="title">수라일미 호출</h1>
   <span class="dot" id="dot" title="연결 상태"></span>
+  <button class="gear" id="admin" hidden>관리</button>
   <button class="gear" id="gear" hidden>설정</button>
 </header>
 <main id="main"></main>
@@ -63,8 +77,8 @@ var SUPABASE_URL = 'https://gddlzjcoavndcrjfbpcb.supabase.co';   // 수라일미
 var SUPABASE_KEY = 'sb_publishable_UDWYubPvAHkeu8K8UysHjg__W1zz6v-';
 var FUNCTION_URL = SUPABASE_URL + '/functions/v1/shop';
 var VAPID_PUBLIC = 'BOFG9J-LrwodmvhMz6Ixv0ZA9_Bs817KIs1-HPofqWEz_7gPkpepOmeCFMHetQJcHr4niZPzVvWVAOZz5z3CpqQ';
-var TABLE_COUNT = 18;          // 테이블 개수
-var CALL_TEXT = '치워주세요';   // 음성 문구: "N번 테이블 치워주세요"
+var TABLE_COUNT = 18;          // 서버 설정을 받기 전 임시값 (실제 값은 가게 설정에서 옴)
+var CALL_TEXT = '치워주세요';   // 문구가 없을 때 기본값: "N번 테이블 치워주세요"
 var EXPIRE_MS = 5 * 60 * 1000; // 호출 표시 유지 시간
 
 /* ===== 유틸 ===== */
@@ -97,6 +111,9 @@ var code = store.get('code') || '';    // 매장 코드(모든 폰 동일)
 var myName = store.get('name') || '';
 var sb = null, channel = null, connected = false;
 var wakeLock = null;
+var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT] };   // 가게 설정 (테이블 수, 호출 문구들)
+var curPhrase = 0;                                         // 카운터에서 고른 문구 번호
+var inAdmin = false;                                       // 관리자 설정 화면 중인지
 
 /* ===== 연결 (Supabase Realtime Broadcast, DB 사용 안 함) ===== */
 function setStatus(ok){
@@ -111,6 +128,7 @@ function connect(){
   channel = sb.channel('call:' + code, { config:{ broadcast:{ self:false } } });
   channel.on('broadcast', { event:'call' }, function(m){ onCall(m.payload || {}); });
   channel.on('broadcast', { event:'ack' },  function(m){ onAck(m.payload || {}); });
+  channel.on('broadcast', { event:'config' }, function(){ fetchConfig(); });
   channel.subscribe(function(status){ setStatus(status === 'SUBSCRIBED'); });
 }
 function send(event, payload){
@@ -178,9 +196,10 @@ function speak(text){
     speechSynthesis.speak(u);
   }catch(e){}
 }
-function announce(table){
+function announce(table, text){
+  text = text || CALL_TEXT;
   unlockAudio(); chime();
-  setTimeout(function(){ speak(table + '번 테이블 ' + CALL_TEXT); }, 450);
+  setTimeout(function(){ speak(table + '번 테이블 ' + text); }, 450);
   try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
 }
 
@@ -250,12 +269,13 @@ var seen = {};         // 중복 방지
 function onCall(p){
   if(!p || !p.id || !p.table) return;
   var table = parseInt(p.table, 10);
-  if(!(table >= 1 && table <= TABLE_COUNT)) return;
+  if(!(table >= 1 && table <= 99)) return;
   if(mode !== 'staff') return;          // 호출은 직원 폰만 처리
   if(seen[p.id]) return; seen[p.id] = 1;
-  calls.unshift({ id:p.id, table:table, ts:p.ts || Date.now(), by:'' });
+  var text = (typeof p.text === 'string' && p.text) ? p.text.slice(0, 20) : CALL_TEXT;
+  calls.unshift({ id:p.id, table:table, text:text, ts:p.ts || Date.now(), by:'' });
   if(calls.length > 30) calls.length = 30;
-  announce(table);
+  announce(table, text);
   renderStaff();
 }
 function onAck(p){
@@ -270,11 +290,132 @@ function onAck(p){
   }
 }
 
+/* ===== 가게 설정 (테이블 수·호출 문구, 서버에 저장) ===== */
+function api(body){
+  body.code = code;
+  return fetch(FUNCTION_URL, {
+    method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body)
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; });
+  }).catch(function(){ return { status:0, data:{} }; });
+}
+function applyConfig(c){
+  var t = parseInt(c.tables, 10);
+  if(!(t >= 1 && t <= 99) || !Array.isArray(c.phrases) || !c.phrases.length) return false;
+  var ph = [];
+  c.phrases.forEach(function(x){ if(typeof x === 'string' && x && ph.length < 12) ph.push(x.slice(0, 20)); });
+  if(!ph.length) return false;
+  cfg = { tables:t, phrases:ph };
+  if(curPhrase >= cfg.phrases.length) curPhrase = 0;
+  store.set('cfg:' + code, JSON.stringify(cfg));
+  return true;
+}
+function loadCachedConfig(){
+  try{
+    var s = store.get('cfg:' + code);
+    if(s) applyConfig(JSON.parse(s));
+  }catch(e){}
+}
+function fetchConfig(){
+  return api({ action:'config' }).then(function(r){
+    if(r.status === 403){
+      toast('등록되지 않은 매장 코드입니다 – 설정에서 코드를 확인해주세요');
+      return;
+    }
+    if(r.status === 200 && applyConfig(r.data || {})){
+      if(mode === 'counter') renderCounter();
+    }
+  });
+}
+
+/* ===== 관리자 설정 화면 (카운터에서만) ===== */
+function closeAdmin(){
+  inAdmin = false;
+  renderCounter();
+}
+function openAdmin(){
+  inAdmin = true;
+  var draftT = cfg.tables, draftP = cfg.phrases.slice();
+  var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  var p = el('div','panel');
+  p.appendChild(el('h2', null, '가게 설정'));
+
+  p.appendChild(el('label', null, '테이블 수'));
+  var st = el('div','stepper');
+  var minus = el('button', null, '−');
+  var num = el('span','n', String(draftT));
+  var plus = el('button', null, '+');
+  minus.onclick = function(){ if(draftT > 1){ draftT--; num.textContent = String(draftT); } };
+  plus.onclick = function(){ if(draftT < 99){ draftT++; num.textContent = String(draftT); } };
+  st.appendChild(minus); st.appendChild(num); st.appendChild(plus);
+  p.appendChild(st);
+
+  p.appendChild(el('label', null, '호출 문구 ("N번 테이블 ○○"로 읽어줍니다)'));
+  var list = el('div');
+  p.appendChild(list);
+  function drawList(){
+    list.innerHTML = '';
+    draftP.forEach(function(ph, idx){
+      var r = el('div','prow');
+      r.appendChild(el('div','pt', ph));
+      var d = el('button', null, '✕');
+      d.onclick = function(){
+        if(draftP.length <= 1){ toast('문구는 최소 1개가 필요합니다'); return; }
+        draftP.splice(idx, 1); drawList();
+      };
+      r.appendChild(d);
+      list.appendChild(r);
+    });
+  }
+  drawList();
+
+  var addRow = el('div','addrow');
+  var ai = el('input'); ai.type = 'text'; ai.placeholder = '새 문구 (예: 물 주세요)'; ai.maxLength = 20;
+  var ab = el('button', null, '추가');
+  ab.onclick = function(){
+    var t = ai.value.trim();
+    if(!t) return;
+    if(draftP.indexOf(t) >= 0){ toast('이미 있는 문구입니다'); return; }
+    if(draftP.length >= 12){ toast('문구는 최대 12개까지입니다'); return; }
+    draftP.push(t); ai.value = ''; drawList();
+  };
+  addRow.appendChild(ai); addRow.appendChild(ab);
+  p.appendChild(addRow);
+
+  p.appendChild(el('label', null, '관리자 비밀번호'));
+  var pw = el('input'); pw.type = 'password'; pw.placeholder = '저장하려면 입력'; pw.autocomplete = 'off';
+  p.appendChild(pw);
+
+  var save = el('button','big','저장');
+  save.onclick = function(){
+    var a = pw.value;
+    if(!a){ toast('관리자 비밀번호를 입력해주세요'); return; }
+    save.disabled = true;
+    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP }).then(function(r){
+      save.disabled = false;
+      if(r.status === 200 && applyConfig(r.data || {})){
+        send('config', { ts:Date.now() });   // 다른 폰도 새 설정을 받게 알림
+        toast('저장되었습니다');
+        closeAdmin();
+      } else if(r.status === 403){
+        toast('관리자 비밀번호가 맞지 않습니다');
+      } else {
+        toast('저장 실패 – 연결을 확인해주세요');
+      }
+    });
+  };
+  var cancel = el('button','big alt','취소');
+  cancel.onclick = closeAdmin;
+  p.appendChild(save); p.appendChild(cancel);
+  main.appendChild(p);
+}
+
 /* ===== 설정 화면 ===== */
 function renderSetup(){
-  var main = $('main'); main.innerHTML = '';
+  var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   $('title').textContent = '수라일미 호출';
   $('gear').hidden = true;
+  $('admin').hidden = true;
   var s = el('div','screen');
   s.appendChild(el('label', null, '매장 코드 (사장님이 정한 코드를 모든 폰에 똑같이 입력)'));
   var ci = el('input'); ci.type = 'text'; ci.value = code; ci.placeholder = '예: surailmi-2580';
@@ -297,14 +438,25 @@ function renderSetup(){
 
 /* ===== 카운터 화면 ===== */
 function renderCounter(){
+  if(inAdmin) return;
   var main = $('main');
-  var grid = $('grid');
-  if(!grid){
-    main.innerHTML = '';
-    main.appendChild(el('p','hint','테이블을 누르면 직원 이어폰으로 "N번 테이블 ' + CALL_TEXT + '"가 나옵니다'));
-    grid = el('div','grid'); grid.id = 'grid';
+  var sig = cfg.tables + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase;
+  if(!$('grid') || main.getAttribute('data-sig') !== sig){
+    main.innerHTML = ''; main.setAttribute('data-sig', sig);
+    if(cfg.phrases.length > 1){
+      var chips = el('div','chips');
+      cfg.phrases.forEach(function(ph, idx){
+        var c = el('button','chip' + (idx === curPhrase ? ' sel' : ''), ph);
+        c.onclick = function(){ curPhrase = idx; renderCounter(); };
+        chips.appendChild(c);
+      });
+      main.appendChild(chips);
+    }
+    main.appendChild(el('p','hint','테이블을 누르면 직원 이어폰으로 "N번 테이블 ' + cfg.phrases[curPhrase] + '"가 나옵니다'));
+    var grid = el('div','grid'); grid.id = 'grid';
+    if(cfg.tables > 24) grid.style.gridTemplateColumns = 'repeat(4,1fr)';
     main.appendChild(grid);
-    for(var n=1; n<=TABLE_COUNT; n++){
+    for(var n=1; n<=cfg.tables; n++){
       (function(n){
         var b = el('button','tbl'); b.id = 'tb' + n;
         b.appendChild(el('span', null, String(n)));
@@ -315,7 +467,7 @@ function renderCounter(){
     }
   }
   var now = Date.now();
-  for(var i=1; i<=TABLE_COUNT; i++){
+  for(var i=1; i<=cfg.tables; i++){
     var st = tableState[i];
     if(st && now - st.ts > EXPIRE_MS){ delete tableState[i]; st = null; }
     var b = $('tb' + i);
@@ -333,16 +485,24 @@ function pressTable(n){
   renderCounter();
   try{ if(navigator.vibrate) navigator.vibrate(30); }catch(e){}
   // 두 길로 동시에 보냄: ① 실시간(앱 켜진 폰 즉시) ② 알림 서버(꺼진 폰까지)
-  var payload = { id:id, table:n, ts:Date.now() };
+  var text = cfg.phrases[curPhrase] || CALL_TEXT;
+  var payload = { id:id, table:n, text:text, ts:Date.now() };
   var pushReq = fetch(FUNCTION_URL, {
     method:'POST', headers:{ 'Content-Type':'application/json' },
-    body: JSON.stringify({ action:'call', code:code, table:n, id:id })
+    body: JSON.stringify({ action:'call', code:code, table:n, id:id, text:text })
   }).then(function(r){ return r.status; }).catch(function(){ return 0; });
   Promise.all([send('call', payload), pushReq]).then(function(r){
     var live = r[0] === 'ok', status = r[1];
     if(status === 403){
       delete tableState[n]; renderCounter();
       toast('매장 코드가 서버와 다릅니다 – 설정에서 코드를 확인해주세요');
+    } else if(status === 400){
+      // 다른 폰에서 설정이 바뀐 경우 – 새 설정을 받아옴
+      fetchConfig();
+      if(!live){
+        delete tableState[n]; renderCounter();
+        toast('설정이 바뀌었습니다 – 다시 눌러주세요');
+      }
     } else if(!live && status !== 200){
       delete tableState[n]; renderCounter();
       toast(n + '번 전송 실패 – 연결을 확인하고 다시 눌러주세요');
@@ -394,11 +554,11 @@ function renderStaff(){
   }
   calls.forEach(function(c){
     var it = el('div','item' + (c.by ? ' taken' : ' new'));
-    it.appendChild(el('div','t', c.table + '번 테이블 ' + CALL_TEXT));
+    it.appendChild(el('div','t', c.table + '번 테이블 ' + (c.text || CALL_TEXT)));
     it.appendChild(el('div','s', hhmm(c.ts) + (c.by ? ' · ' + c.by + ' 처리중' : '')));
     var row = el('div','row');
     var again = el('button', null, '다시 듣기');
-    again.onclick = function(){ announce(c.table); };
+    again.onclick = function(){ announce(c.table, c.text); };
     row.appendChild(again);
     if(!c.by){
       var go = el('button','go','제가 갈게요');
@@ -419,9 +579,12 @@ function renderStaff(){
 function start(){
   if(!mode || !code){ renderSetup(); return; }
   $('gear').hidden = false;
+  $('admin').hidden = (mode !== 'counter');
   $('title').textContent = '수라일미 · ' + (mode === 'counter' ? '카운터' : '홀 직원');
+  loadCachedConfig();                 // 인터넷이 느려도 마지막 설정으로 바로 표시
   connect(); requestWake();
   if(mode === 'counter') renderCounter(); else renderStaff();
+  fetchConfig();                      // 서버의 최신 설정 받아오기
 }
 // 연결 상태가 바뀌면 직원 화면 안내 문구 갱신
 setInterval(function(){ if(mode === 'staff' && staffStarted) renderStaff(); }, 5000);
@@ -429,10 +592,11 @@ setInterval(function(){ if(mode === 'staff' && staffStarted) renderStaff(); }, 5
 $('gear').onclick = function(){
   if(channel && sb){ try{ sb.removeChannel(channel); }catch(e){} channel = null; }
   setStatus(false);
-  mode = null; staffStarted = false; tableState = {}; calls = [];
+  mode = null; staffStarted = false; inAdmin = false; tableState = {}; calls = [];
   store.del('mode');
   renderSetup();
 };
+$('admin').onclick = function(){ if(mode === 'counter') openAdmin(); };
 
 start();
 })();
