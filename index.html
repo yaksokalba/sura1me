@@ -41,6 +41,9 @@
   .row button{flex:1;font-size:16px;font-weight:700;padding:14px;border-radius:12px;border:0;background:#2e2e36;color:#f2f2f4}
   .row button.go{background:#3ecf6e;color:#10261a}
   .row button:disabled{opacity:.55}
+  .row button.stop{background:#4a2a2a;color:#ff9a8f}
+  .rdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:#d9534f}
+  .rdot.on{background:#3ecf6e}
   #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000c;padding:12px 18px;border-radius:12px;font-size:15px;display:none;max-width:90%}
   .empty{text-align:center;color:#6f6f78;margin-top:40px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:520px;margin:0 auto 12px}
@@ -119,6 +122,8 @@ var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT] };   // 가게 설정 (테
 var curPhrase = 0;                                         // 카운터에서 고른 문구 번호
 var inAdmin = false;                                       // 관리자 설정 화면 중인지
 var shopHasEmail = null;
+var onMain = false;                                        // 카운터/직원 화면이 지금 화면에 떠 있는지
+var listShown = false;                                     // 내 가게 목록이 지금 화면에 떠 있는지
 var shops = [];                                            // 이 폰에 저장된 가게들 [{code,name,tables,owned}]
 function loadShops(){
   try{
@@ -148,6 +153,7 @@ if(code && !findShop(code)) rememberShop(code, '', false, 0);   // 예전 버전
 function setStatus(ok){
   connected = ok;
   $('dot').className = 'dot' + (ok ? ' on' : '');
+  if(listShown) renderShops();
 }
 function connect(){
   if(!window.supabase){ toast('인터넷 연결을 확인해주세요'); return; }
@@ -369,7 +375,7 @@ function fetchConfig(){
       toast('등록되지 않은 매장 코드입니다 – 코드를 다시 확인해주세요');
       if(channel && sb){ try{ sb.removeChannel(channel); }catch(e){} channel = null; }
       setStatus(false);
-      mode = null; staffStarted = false; inAdmin = false; tableState = {}; calls = [];
+      mode = null; staffStarted = false; inAdmin = false; onMain = false; tableState = {}; calls = [];
       store.del('mode');
       forgetShop(code);
       renderSetup();
@@ -384,11 +390,11 @@ function fetchConfig(){
 
 /* ===== 관리자 설정 화면 (카운터에서만) ===== */
 function closeAdmin(){
-  inAdmin = false;
+  inAdmin = false; onMain = true;
   renderCounter();
 }
 function openAdmin(){
-  inAdmin = true;
+  inAdmin = true; onMain = true;
   var draftT = cfg.tables, draftP = cfg.phrases.slice();
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
@@ -502,6 +508,7 @@ function topHide(){
   $('title').textContent = '수라일미 호출';
 }
 function viewReset(){
+  onMain = false; listShown = false;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   return main;
 }
@@ -526,15 +533,43 @@ function runBtn(btn, fn){
     fn(function(){ btn.disabled = false; });
   };
 }
-// 가게를 열기 (다른 가게로 바꿀 때 이전 가게의 연결·상태를 모두 정리)
-function openShop(c, m){
+// 이 폰의 푸시 알림 등록을 끊음 (서버는 다음 호출 때 끊긴 등록을 알아서 지움)
+function pushOff(){
+  try{
+    if('serviceWorker' in navigator && 'PushManager' in window){
+      navigator.serviceWorker.getRegistration().then(function(reg){
+        if(!reg) return;
+        return reg.pushManager.getSubscription().then(function(sub){ if(sub) return sub.unsubscribe(); });
+      }).catch(function(){});
+    }
+  }catch(e){}
+  pushState = '';
+}
+// 실행 중인 가게를 완전히 멈춤 (연결 끊기 + 알림 해제)
+function stopRunning(){
   if(channel && sb){ try{ sb.removeChannel(channel); }catch(e){} channel = null; }
+  pushOff();
+  try{ if(wakeLock){ wakeLock.release(); wakeLock = null; } }catch(e){}
+  mode = null; staffStarted = false; inAdmin = false; onMain = false;
+  tableState = {}; calls = []; seen = {}; claimed = {}; pending = {};
+  store.del('mode');
   setStatus(false);
-  staffStarted = false; inAdmin = false; tableState = {}; calls = []; seen = {}; claimed = {}; pending = {};
+}
+// 가게를 열기 (이미 다른 가게가 실행 중이면 먼저 멈춤)
+function openShop(c, m){
+  if(mode) stopRunning();
   curPhrase = 0; shopHasEmail = null;
   cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT] };
   code = c; mode = m; store.set('code', code); store.set('mode', mode);
   start();
+}
+// 실행 중인 가게의 화면으로 돌아가기 (연결은 그대로)
+function openRunning(){
+  onMain = true; listShown = false;
+  $('gear').hidden = false;
+  $('admin').hidden = (mode !== 'counter');
+  $('title').textContent = '수라일미 · ' + (mode === 'counter' ? '카운터' : '홀 직원');
+  if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); } else renderStaff();
 }
 function finishWith(sc, m){ openShop(sc, m); }
 function goHome(){ if(shops.length) renderShops(); else renderWelcome(); }
@@ -547,21 +582,43 @@ function renderShops(){
   s.appendChild(el('h2', null, '내 가게'));
   s.appendChild(el('p','hint','이 폰에 저장된 가게 ' + shops.length + '개'));
   shops.forEach(function(sh){
+    var running = (sh.code === code && !!mode);
     var it = el('div','item');
-    if(sh.code === code) it.style.borderColor = '#f5a623';
-    it.appendChild(el('div','t', sh.name || sh.code));
-    it.appendChild(el('div','s', sh.code + (sh.tables ? ' · 테이블 ' + sh.tables + '개' : '') + (sh.code === code ? ' · 사용 중' : '')));
+    if(running) it.style.borderColor = '#3ecf6e';
+    else if(sh.code === code) it.style.borderColor = '#f5a623';
+    var t = el('div','t');
+    if(running){ var d = el('span','rdot' + (connected ? ' on' : '')); t.appendChild(d); }
+    t.appendChild(document.createTextNode(sh.name || sh.code));
+    it.appendChild(t);
+    var sub = sh.code + (sh.tables ? ' · 테이블 ' + sh.tables + '개' : '');
+    if(running) sub += ' · ' + (mode === 'counter' ? '카운터' : '직원') + ' 실행 중' + (connected ? '' : ' (연결 중…)');
+    it.appendChild(el('div','s', sub));
     var row = el('div','row');
-    var b1 = el('button', null, '카운터로 열기'); b1.onclick = function(){ openShop(sh.code, 'counter'); };
-    var b2 = el('button', null, '직원으로 열기'); b2.onclick = function(){ openShop(sh.code, 'staff'); };
-    row.appendChild(b1); row.appendChild(b2);
-    it.appendChild(row);
-    linkBtn(it, '이 폰에서 지우기', function(){
-      if(!window.confirm((sh.name || sh.code) + ' 가게를 이 폰 목록에서 지울까요?\n(가게 자체는 지워지지 않습니다)')) return;
-      forgetShop(sh.code);
-      if(sh.code === code){ code = ''; mode = null; store.del('code'); store.del('mode'); }
-      renderShops();
-    });
+    if(running){
+      var st = el('button','stop','중지');
+      st.onclick = function(e){
+        e.stopPropagation();
+        stopRunning();
+        toast('중지했습니다');
+        renderShops();
+      };
+      row.appendChild(st);
+      it.style.cursor = 'pointer';
+      it.onclick = function(){ openRunning(); };
+      it.appendChild(row);
+      it.appendChild(el('p','hint','카드를 누르면 화면이 열립니다'));
+    } else {
+      var b1 = el('button', null, '카운터로 열기'); b1.onclick = function(){ openShop(sh.code, 'counter'); };
+      var b2 = el('button', null, '직원으로 열기'); b2.onclick = function(){ openShop(sh.code, 'staff'); };
+      row.appendChild(b1); row.appendChild(b2);
+      it.appendChild(row);
+      linkBtn(it, '이 폰에서 지우기', function(){
+        if(!window.confirm((sh.name || sh.code) + ' 가게를 이 폰 목록에서 지울까요?\n(가게 자체는 지워지지 않습니다)')) return;
+        if(sh.code === code){ code = ''; store.del('code'); }
+        forgetShop(sh.code);
+        renderShops();
+      });
+    }
     s.appendChild(it);
   });
 
@@ -579,6 +636,7 @@ function renderShops(){
   s.appendChild(el('p','hint', owned ? '무료로 가게 1개를 쓰는 중입니다' : '무료로 가게 1개를 만들 수 있습니다'));
   linkBtn(s, '매장 코드·비밀번호를 잊었어요', function(){ renderForgot(); });
   main.appendChild(s);
+  listShown = true;
 }
 
 function renderWelcome(){
@@ -755,6 +813,7 @@ function renderClaim(state){
 
 /* ===== 설정 화면 (기존 가게로 들어가기) ===== */
 function renderSetup(){
+  onMain = false; listShown = false;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   $('title').textContent = '수라일미 호출';
   $('gear').hidden = true;
@@ -782,7 +841,7 @@ function renderSetup(){
 
 /* ===== 카운터 화면 ===== */
 function renderCounter(){
-  if(inAdmin) return;
+  if(inAdmin || !onMain) return;
   var main = $('main');
   var sig = cfg.tables + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase;
   if(!$('grid') || main.getAttribute('data-sig') !== sig){
@@ -858,6 +917,7 @@ setInterval(function(){ if(mode === 'counter' && $('grid')) renderCounter(); }, 
 /* ===== 직원 화면 ===== */
 var staffStarted = false;
 function renderStaff(){
+  if(!onMain) return;
   var main = $('main');
   if(!staffStarted){
     main.innerHTML = '';
@@ -930,6 +990,7 @@ function renderStaff(){
 /* ===== 시작 ===== */
 function start(){
   if(!mode || !code){ if(shops.length) renderShops(); else if(code) renderSetup(); else renderWelcome(); return; }
+  onMain = true; listShown = false;
   $('gear').hidden = false;
   $('admin').hidden = (mode !== 'counter');
   $('title').textContent = '수라일미 · ' + (mode === 'counter' ? '카운터' : '홀 직원');
@@ -942,15 +1003,21 @@ function start(){
 setInterval(function(){ if(mode === 'staff' && staffStarted) renderStaff(); }, 5000);
 
 $('gear').onclick = function(){
-  if(channel && sb){ try{ sb.removeChannel(channel); }catch(e){} channel = null; }
-  setStatus(false);
-  mode = null; staffStarted = false; inAdmin = false; tableState = {}; calls = [];
-  store.del('mode');
-  renderShops();
+  inAdmin = false;
+  renderShops();      // 실행 중인 가게는 연결을 끊지 않고 목록만 보여줌
 };
 $('admin').onclick = function(){ if(mode === 'counter') openAdmin(); };
 
-start();
+function boot(){
+  if(shops.length){
+    // 실행 중이던 가게가 있으면 화면은 목록으로 두고 연결만 백그라운드로 이어감
+    if(mode && code){ loadCachedConfig(); connect(); fetchConfig(); }
+    renderShops();
+  } else {
+    start();
+  }
+}
+boot();
 })();
 </script>
 </body>
