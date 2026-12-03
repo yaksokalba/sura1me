@@ -40,6 +40,7 @@
   .row{display:flex;gap:8px;margin-top:10px}
   .row button{flex:1;font-size:16px;font-weight:700;padding:14px;border-radius:12px;border:0;background:#2e2e36;color:#f2f2f4}
   .row button.go{background:#3ecf6e;color:#10261a}
+  .row button:disabled{opacity:.55}
   #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000c;padding:12px 18px;border-radius:12px;font-size:15px;display:none;max-width:90%}
   .empty{text-align:center;color:#6f6f78;margin-top:40px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:520px;margin:0 auto 12px}
@@ -55,6 +56,9 @@
   .prow button{width:46px;height:46px;border-radius:12px;border:0;background:#4a2a2a;color:#ff9a8f;font-size:20px;font-weight:700}
   .addrow{display:flex;gap:8px;margin-top:10px}
   .addrow button{padding:0 18px;border-radius:12px;border:0;background:#f5a623;color:#1b1b1f;font-size:16px;font-weight:700;white-space:nowrap}
+  .screen h2{font-size:22px;margin:4px 0 6px}
+  .link{display:block;margin:10px auto 0;background:none;border:0;color:#9a9aa3;font-size:14px;text-decoration:underline;padding:10px 6px}
+  .big:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -114,6 +118,7 @@ var wakeLock = null;
 var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT] };   // 가게 설정 (테이블 수, 호출 문구들)
 var curPhrase = 0;                                         // 카운터에서 고른 문구 번호
 var inAdmin = false;                                       // 관리자 설정 화면 중인지
+var shopHasEmail = null;                                   // 이 가게에 이메일이 등록돼 있는지 (서버가 알려줌)
 
 /* ===== 연결 (Supabase Realtime Broadcast, DB 사용 안 함) ===== */
 function setStatus(ok){
@@ -125,7 +130,7 @@ function connect(){
   if(!sb) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   if(channel){ try{ sb.removeChannel(channel); }catch(e){} channel = null; }
   setStatus(false);
-  channel = sb.channel('call:' + code, { config:{ broadcast:{ self:false } } });
+  channel = sb.channel('call:' + code, { config:{ broadcast:{ self:true } } });
   channel.on('broadcast', { event:'call' }, function(m){ onCall(m.payload || {}); });
   channel.on('broadcast', { event:'ack' },  function(m){ onAck(m.payload || {}); });
   channel.on('broadcast', { event:'config' }, function(){ fetchConfig(); });
@@ -265,6 +270,9 @@ if('serviceWorker' in navigator){
 var tableState = {};   // 카운터: table -> {id, ts, by}
 var calls = [];        // 직원: [{id, table, ts, by}]
 var seen = {};         // 중복 방지
+var myCid = uid();     // 이 폰의 고유 번호 (내가 보낸 신호 구분용)
+var claimed = {};      // 호출 id -> 먼저 누른 사람의 폰 번호 (먼저 누른 사람만 인정)
+var pending = {};      // 내가 누르고 응답을 기다리는 호출
 
 function onCall(p){
   if(!p || !p.id || !p.table) return;
@@ -280,9 +288,22 @@ function onCall(p){
 }
 function onAck(p){
   if(!p || !p.id) return;
+  if(claimed[p.id]) return;                       // 이미 누군가 먼저 눌렀음 → 나중에 온 신호는 무시
+  claimed[p.id] = p.cid || '?';
   var by = String(p.by || '직원').slice(0, 12);
+  var mine = !!p.cid && p.cid === myCid;
+  delete pending[p.id];
   if(mode === 'staff'){
-    for(var i=0;i<calls.length;i++){ if(calls[i].id === p.id && !calls[i].by){ calls[i].by = by; } }
+    var tb = parseInt(p.table, 10) || 0;
+    for(var i=0;i<calls.length;i++){
+      if(calls[i].id === p.id){ calls[i].by = by; if(!tb) tb = calls[i].table; }
+    }
+    if(mine){ toast('내가 갑니다 ✓'); }
+    else if(staffStarted){
+      // 다른 직원이 먼저 눌렀을 때만 이 폰에서 음성 안내 (눌렀다가 진 사람도 들음)
+      if(tb) speak(by + ' ' + tb + '번 테이블 갑니다');
+      else speak(by + ' 갑니다');
+    }
     renderStaff();
   } else if(mode === 'counter'){
     for(var k in tableState){ if(tableState[k].id === p.id){ tableState[k].by = by; } }
@@ -306,6 +327,7 @@ function applyConfig(c){
   c.phrases.forEach(function(x){ if(typeof x === 'string' && x && ph.length < 12) ph.push(x.slice(0, 20)); });
   if(!ph.length) return false;
   cfg = { tables:t, phrases:ph };
+  if(typeof c.hasEmail === 'boolean') shopHasEmail = c.hasEmail;
   if(curPhrase >= cfg.phrases.length) curPhrase = 0;
   store.set('cfg:' + code, JSON.stringify(cfg));
   return true;
@@ -319,7 +341,13 @@ function loadCachedConfig(){
 function fetchConfig(){
   return api({ action:'config' }).then(function(r){
     if(r.status === 403){
-      toast('등록되지 않은 매장 코드입니다 – 설정에서 코드를 확인해주세요');
+      // 등록되지 않은 매장 코드 → 코드 입력 화면으로 돌아감
+      toast('등록되지 않은 매장 코드입니다 – 코드를 다시 확인해주세요');
+      if(channel && sb){ try{ sb.removeChannel(channel); }catch(e){} channel = null; }
+      setStatus(false);
+      mode = null; staffStarted = false; inAdmin = false; tableState = {}; calls = [];
+      store.del('mode');
+      renderSetup();
       return;
     }
     if(r.status === 200 && applyConfig(r.data || {})){
@@ -339,6 +367,15 @@ function openAdmin(){
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
   p.appendChild(el('h2', null, '가게 설정'));
+
+  if(shopHasEmail === false){
+    var warn = el('p','hint','⚠ 이메일이 등록되지 않았습니다. 관리자 비밀번호를 잊으면 찾을 수 없습니다.');
+    warn.style.color = '#ff9a8f';
+    p.appendChild(warn);
+    var cb = el('button','big alt','이메일 등록하기');
+    cb.onclick = function(){ renderClaim(); };
+    p.appendChild(cb);
+  }
 
   p.appendChild(el('label', null, '테이블 수'));
   var st = el('div','stepper');
@@ -397,8 +434,8 @@ function openAdmin(){
         send('config', { ts:Date.now() });   // 다른 폰도 새 설정을 받게 알림
         toast('저장되었습니다');
         closeAdmin();
-      } else if(r.status === 403){
-        toast('관리자 비밀번호가 맞지 않습니다');
+      } else if(r.status === 403 || r.status === 429){
+        toast(errText(r));
       } else {
         toast('저장 실패 – 연결을 확인해주세요');
       }
@@ -410,22 +447,250 @@ function openAdmin(){
   main.appendChild(p);
 }
 
-/* ===== 설정 화면 ===== */
+/* ===== 가게 만들기 · 비밀번호 찾기 · 이메일 등록 (이메일 인증) ===== */
+var ERR = {
+  bad_email: '이메일 주소를 확인해주세요',
+  email_taken: '이미 사용 중인 이메일입니다 (무료는 이메일 1개당 가게 1개)',
+  already: '이미 이메일이 등록된 가게입니다',
+  too_many: '요청이 너무 많습니다. 잠시 뒤에 다시 시도해주세요',
+  busy: '지금 요청이 많습니다. 잠시 뒤에 다시 시도해주세요',
+  mail_not_configured: '메일 발송 설정이 아직 안 되어 있습니다. 서비스 관리자에게 문의해주세요',
+  mail_failed: '메일 발송에 실패했습니다. 잠시 뒤에 다시 시도해주세요',
+  bad_otp: '인증 코드가 맞지 않거나 만료되었습니다',
+  bad_code_format: '매장 코드는 영문 소문자·숫자·하이픈(-)으로 6~30자여야 합니다',
+  weak_code: '매장 코드는 영문과 숫자를 함께 써야 하고, 너무 쉬운 코드는 사용할 수 없습니다',
+  code_taken: '이미 사용 중인 매장 코드입니다. 다른 코드를 입력해주세요',
+  bad_password: '비밀번호는 6자 이상 64자 이하로 입력해주세요',
+  bad_name: '가게 이름을 입력해주세요',
+  bad_tables: '테이블 수는 1~99 사이로 입력해주세요',
+  admin: '관리자 비밀번호가 맞지 않습니다',
+  locked: '비밀번호를 여러 번 틀려서 15분 동안 잠겼습니다'
+};
+function errText(r){
+  if(!r || r.status === 0) return '인터넷 연결을 확인해주세요';
+  var k = r.data && r.data.error;
+  return ERR[k] || ('요청에 실패했습니다 (' + r.status + ')');
+}
+function topHide(){
+  $('gear').hidden = true; $('admin').hidden = true;
+  $('title').textContent = '수라일미 호출';
+}
+function viewReset(){
+  var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  return main;
+}
+function field(parent, label, type, ph, val, max, imode){
+  parent.appendChild(el('label', null, label));
+  var i = el('input'); i.type = type; i.placeholder = ph || '';
+  if(val) i.value = val;
+  if(max) i.maxLength = max;
+  if(imode) i.setAttribute('inputmode', imode);
+  i.autocomplete = 'off'; i.autocapitalize = 'off'; i.spellcheck = false;
+  parent.appendChild(i);
+  return i;
+}
+function linkBtn(parent, text, fn){
+  var b = el('button','link',text); b.onclick = fn; parent.appendChild(b); return b;
+}
+// 버튼을 누르면 잠깐 비활성화(중복 전송 방지)
+function runBtn(btn, fn){
+  btn.onclick = function(){
+    if(btn.disabled) return;
+    btn.disabled = true;
+    fn(function(){ btn.disabled = false; });
+  };
+}
+function finishWith(sc, m){
+  code = sc; mode = m; store.set('code', code); store.set('mode', mode);
+  start();
+}
+
+function renderWelcome(){
+  topHide();
+  var main = viewReset();
+  var s = el('div','screen');
+  s.appendChild(el('h2', null, '시작하기'));
+  s.appendChild(el('p','hint','카운터에서 테이블 번호를 누르면 홀 직원 이어폰으로 호출이 갑니다.'));
+  var b1 = el('button','big','새 가게 만들기');
+  b1.onclick = function(){ renderRegister(); };
+  var b2 = el('button','big alt','기존 가게로 들어가기');
+  b2.onclick = function(){ renderSetup(); };
+  s.appendChild(b1); s.appendChild(b2);
+  linkBtn(s, '매장 코드·비밀번호를 잊었어요', function(){ renderForgot(); });
+  main.appendChild(s);
+}
+
+function renderRegister(state){
+  state = state || { email:'', sent:false };
+  topHide();
+  var main = viewReset();
+  var s = el('div','screen');
+  s.appendChild(el('h2', null, '새 가게 만들기'));
+  if(!state.sent){
+    var em = field(s, '이메일 (인증·비밀번호 찾기에 사용)', 'text', 'example@gmail.com', state.email, 100, 'email');
+    s.appendChild(el('p','hint','무료로 가게 1개를 만들 수 있습니다. 이메일로 인증 코드를 보내드립니다.'));
+    var b = el('button','big','인증 코드 받기');
+    runBtn(b, function(done){
+      state.email = em.value.trim().toLowerCase();
+      api({ action:'register_start', email:state.email }).then(function(r){
+        done();
+        if(r.status === 200){ state.sent = true; toast('인증 코드를 보냈습니다'); renderRegister(state); }
+        else toast(errText(r));
+      });
+    });
+    s.appendChild(b);
+  } else {
+    s.appendChild(el('p','hint', state.email + ' 로 보낸 6자리 코드를 입력하세요 (10분 안에)'));
+    var otp = field(s, '인증 코드', 'text', '6자리 숫자', '', 6, 'numeric');
+    var nm = field(s, '가게 이름', 'text', '예: 수라일미', '', 30);
+    var sc = field(s, '매장 코드 (직원이 입력할 코드)', 'text', '영문 소문자+숫자 6~30자 (예: myshop-2580)', '', 30);
+    var pw = field(s, '관리자 비밀번호 (6자 이상)', 'password', '설정을 바꿀 때 사용합니다', '', 64);
+    var pw2 = field(s, '비밀번호 확인', 'password', '', '', 64);
+    var tb = field(s, '테이블 수', 'text', '18', '18', 2, 'numeric');
+    var b2 = el('button','big','가게 만들기');
+    runBtn(b2, function(done){
+      if(pw.value !== pw2.value){ done(); toast('비밀번호가 서로 다릅니다'); return; }
+      var shopCode = sc.value.trim().toLowerCase();
+      api({
+        action:'register', email:state.email, otp:otp.value.trim(), shopCode:shopCode,
+        name:nm.value.trim(), tables:parseInt(tb.value, 10) || 18, password:pw.value
+      }).then(function(r){
+        done();
+        if(r.status === 200 && r.data && r.data.code) showCreated(r.data.code);
+        else toast(errText(r));
+      });
+    });
+    s.appendChild(b2);
+    linkBtn(s, '이메일 다시 입력', function(){ renderRegister({ email:state.email, sent:false }); });
+  }
+  linkBtn(s, '← 처음으로', renderWelcome);
+  main.appendChild(s);
+}
+
+function showCreated(sc){
+  topHide();
+  var main = viewReset();
+  var s = el('div','screen');
+  s.appendChild(el('h2', null, '가게가 만들어졌습니다 🎉'));
+  s.appendChild(el('p','hint','매장 코드'));
+  var box = el('div','item');
+  box.appendChild(el('div','t', sc));
+  s.appendChild(box);
+  s.appendChild(el('p','hint','직원 폰과 카운터 폰에서 이 매장 코드를 입력하세요. 관리자 비밀번호는 카운터의 "관리"에서 설정을 바꿀 때 씁니다.'));
+  var b1 = el('button','big','이 폰을 카운터로 시작');
+  b1.onclick = function(){ finishWith(sc, 'counter'); };
+  var b2 = el('button','big alt','이 폰을 홀 직원으로 시작');
+  b2.onclick = function(){ finishWith(sc, 'staff'); };
+  s.appendChild(b1); s.appendChild(b2);
+  main.appendChild(s);
+}
+
+function renderForgot(state){
+  state = state || { email:'', sent:false };
+  topHide();
+  var main = viewReset();
+  var s = el('div','screen');
+  s.appendChild(el('h2', null, '매장 코드·비밀번호 찾기'));
+  if(!state.sent){
+    var em = field(s, '가게를 만들 때 쓴 이메일', 'text', 'example@gmail.com', state.email, 100, 'email');
+    var b = el('button','big','인증 코드 받기');
+    runBtn(b, function(done){
+      state.email = em.value.trim().toLowerCase();
+      api({ action:'reset_start', email:state.email }).then(function(r){
+        done();
+        if(r.status === 200){ state.sent = true; toast('가입된 이메일이면 인증 코드를 보냈습니다'); renderForgot(state); }
+        else toast(errText(r));
+      });
+    });
+    s.appendChild(b);
+  } else {
+    s.appendChild(el('p','hint', state.email + ' 로 보낸 6자리 코드와 새 비밀번호를 입력하세요'));
+    var otp = field(s, '인증 코드', 'text', '6자리 숫자', '', 6, 'numeric');
+    var pw = field(s, '새 관리자 비밀번호 (6자 이상)', 'password', '', '', 64);
+    var pw2 = field(s, '새 비밀번호 확인', 'password', '', '', 64);
+    var b2 = el('button','big','새 비밀번호 저장');
+    runBtn(b2, function(done){
+      if(pw.value !== pw2.value){ done(); toast('비밀번호가 서로 다릅니다'); return; }
+      api({ action:'reset', email:state.email, otp:otp.value.trim(), password:pw.value }).then(function(r){
+        done();
+        if(r.status === 200 && r.data && r.data.code) showReset(r.data.code);
+        else toast(errText(r));
+      });
+    });
+    s.appendChild(b2);
+  }
+  linkBtn(s, '← 처음으로', renderWelcome);
+  main.appendChild(s);
+}
+
+function showReset(sc){
+  topHide();
+  var main = viewReset();
+  var s = el('div','screen');
+  s.appendChild(el('h2', null, '새 비밀번호가 저장되었습니다'));
+  s.appendChild(el('p','hint','이 가게의 매장 코드'));
+  var box = el('div','item');
+  box.appendChild(el('div','t', sc));
+  s.appendChild(box);
+  var b1 = el('button','big','이 코드로 들어가기');
+  b1.onclick = function(){ code = sc; store.set('code', code); renderSetup(); };
+  s.appendChild(b1);
+  main.appendChild(s);
+}
+
+// 이메일이 없는 예전 가게에 이메일을 등록 (관리자 비밀번호 + 이메일 인증)
+function renderClaim(state){
+  state = state || { email:'', pw:'', sent:false };
+  var main = viewReset();
+  var s = el('div','screen');
+  s.appendChild(el('h2', null, '이메일 등록'));
+  if(!state.sent){
+    var pw = field(s, '관리자 비밀번호', 'password', '', state.pw, 64);
+    var em = field(s, '등록할 이메일', 'text', 'example@gmail.com', state.email, 100, 'email');
+    s.appendChild(el('p','hint','비밀번호를 잊었을 때 이 이메일로 찾을 수 있습니다.'));
+    var b = el('button','big','인증 코드 받기');
+    runBtn(b, function(done){
+      state.pw = pw.value; state.email = em.value.trim().toLowerCase();
+      api({ action:'claim_start', admin:state.pw, email:state.email }).then(function(r){
+        done();
+        if(r.status === 200){ state.sent = true; toast('인증 코드를 보냈습니다'); renderClaim(state); }
+        else toast(errText(r));
+      });
+    });
+    s.appendChild(b);
+  } else {
+    s.appendChild(el('p','hint', state.email + ' 로 보낸 6자리 코드를 입력하세요'));
+    var otp = field(s, '인증 코드', 'text', '6자리 숫자', '', 6, 'numeric');
+    var b2 = el('button','big','이메일 등록');
+    runBtn(b2, function(done){
+      api({ action:'claim', admin:state.pw, email:state.email, otp:otp.value.trim() }).then(function(r){
+        done();
+        if(r.status === 200){ shopHasEmail = true; toast('이메일이 등록되었습니다'); openAdmin(); }
+        else toast(errText(r));
+      });
+    });
+    s.appendChild(b2);
+  }
+  linkBtn(s, '← 설정으로 돌아가기', function(){ openAdmin(); });
+  main.appendChild(s);
+}
+
+/* ===== 설정 화면 (기존 가게로 들어가기) ===== */
 function renderSetup(){
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   $('title').textContent = '수라일미 호출';
   $('gear').hidden = true;
   $('admin').hidden = true;
   var s = el('div','screen');
-  s.appendChild(el('label', null, '매장 코드 (사장님이 정한 코드를 모든 폰에 똑같이 입력)'));
-  var ci = el('input'); ci.type = 'text'; ci.value = code; ci.placeholder = '예: surailmi-2580';
+  s.appendChild(el('label', null, '매장 코드 (가게를 만든 사장님이 정한 코드)'));
+  var ci = el('input'); ci.type = 'text'; ci.value = code; ci.placeholder = '예: myshop-2580';
   ci.autocapitalize = 'off'; ci.autocomplete = 'off'; ci.spellcheck = false;
   s.appendChild(ci);
-  s.appendChild(el('p','hint','다른 사람이 쉽게 못 맞히는 영문·숫자로 정해주세요. 코드가 같은 폰끼리만 신호가 갑니다.'));
+  s.appendChild(el('p','hint','매장 코드가 같은 폰끼리만 신호가 갑니다. 모든 폰에 똑같이 입력하세요.'));
   var b1 = el('button','big','카운터로 사용 (테이블 버튼)');
   var b2 = el('button','big alt','홀 직원으로 사용 (음성 듣기)');
   function pick(m){
-    var c = ci.value.trim();
+    var c = ci.value.trim().toLowerCase();
     if(c.length < 4){ toast('매장 코드를 4글자 이상 입력해주세요'); return; }
     code = c; mode = m; store.set('code', code); store.set('mode', mode);
     start();
@@ -433,6 +698,7 @@ function renderSetup(){
   b1.onclick = function(){ pick('counter'); };
   b2.onclick = function(){ pick('staff'); };
   s.appendChild(b1); s.appendChild(b2);
+  linkBtn(s, '← 처음으로 (새 가게 만들기 / 코드 찾기)', renderWelcome);
   main.appendChild(s);
 }
 
@@ -561,11 +827,19 @@ function renderStaff(){
     again.onclick = function(){ announce(c.table, c.text); };
     row.appendChild(again);
     if(!c.by){
-      var go = el('button','go','제가 갈게요');
+      var go = el('button','go', pending[c.id] ? '전송 중…' : '제가 갈게요');
+      if(pending[c.id]) go.disabled = true;
       go.onclick = function(){
+        if(pending[c.id] || c.by) return;
         var name = myName || '직원';
-        c.by = name; renderStaff();
-        send('ack', { id:c.id, by:name });
+        pending[c.id] = true; renderStaff();
+        // 바로 처리중으로 바꾸지 않고, 서버에서 돌아온 순서로 먼저 누른 사람을 정함
+        send('ack', { id:c.id, by:name, cid:myCid, table:c.table }).then(function(r){
+          if(r !== 'ok' && !claimed[c.id]){ delete pending[c.id]; toast('전송 실패 – 다시 눌러주세요'); renderStaff(); }
+        });
+        setTimeout(function(){
+          if(pending[c.id] && !claimed[c.id]){ delete pending[c.id]; toast('응답이 없습니다 – 다시 눌러주세요'); renderStaff(); }
+        }, 5000);
       };
       row.appendChild(go);
     }
@@ -577,7 +851,7 @@ function renderStaff(){
 
 /* ===== 시작 ===== */
 function start(){
-  if(!mode || !code){ renderSetup(); return; }
+  if(!mode || !code){ if(code) renderSetup(); else renderWelcome(); return; }
   $('gear').hidden = false;
   $('admin').hidden = (mode !== 'counter');
   $('title').textContent = '수라일미 · ' + (mode === 'counter' ? '카운터' : '홀 직원');
