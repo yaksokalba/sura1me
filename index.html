@@ -86,7 +86,8 @@ var FUNCTION_URL = SUPABASE_URL + '/functions/v1/shop';
 var VAPID_PUBLIC = 'BOFG9J-LrwodmvhMz6Ixv0ZA9_Bs817KIs1-HPofqWEz_7gPkpepOmeCFMHetQJcHr4niZPzVvWVAOZz5z3CpqQ';
 var TABLE_COUNT = 18;          // 서버 설정을 받기 전 임시값 (실제 값은 가게 설정에서 옴)
 var CALL_TEXT = '치워주세요';   // 문구가 없을 때 기본값: "N번 테이블 치워주세요"
-var EXPIRE_MS = 5 * 60 * 1000; // 호출 표시 유지 시간
+var FLASH_MS = 1500;   // 누른 버튼이 빨갛게 켜져 있는 시간
+var TAKEN_MS = 5000;   // 직원이 가는 중이라는 초록 표시 유지 시간
 
 /* ===== 유틸 ===== */
 function $(id){ return document.getElementById(id); }
@@ -357,8 +358,9 @@ function onAck(p){
     }
     renderStaff();
   } else if(mode === 'counter'){
-    for(var k in tableState){ if(tableState[k].id === p.id){ tableState[k].by = by; } }
+    for(var k in tableState){ if(tableState[k].id === p.id){ tableState[k].by = by; tableState[k].ts = Date.now(); } }
     renderCounter();
+    setTimeout(function(){ renderCounter(); }, TAKEN_MS + 100);
   }
 }
 
@@ -973,20 +975,17 @@ function renderCounter(){
   var now = Date.now();
   for(var i=1; i<=cfg.tables; i++){
     var st = tableState[i];
-    if(st && now - st.ts > EXPIRE_MS){ delete tableState[i]; st = null; }
+    if(st && now - st.ts > (st.by ? TAKEN_MS : FLASH_MS)){ delete tableState[i]; st = null; }
     var b = $('tb' + i);
     b.className = 'tbl' + (st ? (st.by ? ' taken' : ' calling') : '');
     b.lastChild.textContent = st ? (st.by ? st.by + ' 출발' : '호출중') : ((cfg.labels && cfg.labels[String(i)]) ? '●' : '');
   }
 }
 function pressTable(n){
-  var st = tableState[n];
-  if(st && st.by){            // 직원이 이미 가는 중 → 누르면 완료 처리
-    delete tableState[n]; renderCounter(); return;
-  }
   var id = uid();
   tableState[n] = { id:id, ts:Date.now(), by:'' };
   renderCounter();
+  setTimeout(function(){ renderCounter(); }, FLASH_MS + 100);   // 잠깐 빨갛게 켜졌다가 꺼짐
   try{ if(navigator.vibrate) navigator.vibrate(30); }catch(e){}
   // 두 길로 동시에 보냄: ① 실시간(앱 켜진 폰 즉시) ② 알림 서버(꺼진 폰까지)
   var label = (cfg.labels && cfg.labels[String(n)]) || '';
@@ -1015,7 +1014,7 @@ function pressTable(n){
     }
   });
 }
-setInterval(function(){ if(mode === 'counter' && $('grid')) renderCounter(); }, 15000);
+setInterval(function(){ if(mode === 'counter' && $('grid')) renderCounter(); }, 2000);
 
 /* ===== 직원 화면 ===== */
 var staffStarted = false;
