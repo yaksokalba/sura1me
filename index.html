@@ -118,7 +118,18 @@ var code = store.get('code') || '';    // 매장 코드(모든 폰 동일)
 var myName = store.get('name') || '';
 var sb = null, channel = null, connected = false;
 var wakeLock = null;
-var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT] };   // 가게 설정 (테이블 수, 호출 문구들)
+var UNIT0 = '테이블';
+var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant' };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
+function cleanUnit(x){ return (typeof x === 'string') ? x.trim().replace(/\s+/g, ' ').slice(0, 8) : ''; }
+// 업종 템플릿: 번호 이름·개수·기본 문구
+var TEMPLATES = [
+  { kind:'restaurant', label:'식당·카페',      unit:'테이블', tables:18, phrases:['치워주세요','주문 받아주세요','물 가져다주세요'] },
+  { kind:'hospital',   label:'병원·요양원',    unit:'병실',   tables:20, phrases:['확인 부탁합니다','도움이 필요합니다','청소 부탁합니다','휠체어 부탁합니다'] },
+  { kind:'hotel',      label:'호텔·펜션',      unit:'객실',   tables:20, phrases:['정리 부탁합니다','체크아웃입니다','수건 보충 부탁합니다'] },
+  { kind:'pc',         label:'PC방·스터디카페', unit:'자리',   tables:30, phrases:['정리 부탁합니다','퇴실했습니다','점검 부탁합니다'] },
+  { kind:'store',      label:'매장·마트·약국',  unit:'계산대', tables:5,  phrases:['지원 부탁합니다','확인 부탁합니다'] },
+  { kind:'other',      label:'기타(직접 입력)', unit:'구역',   tables:10, phrases:['확인 부탁합니다'] }
+];
 var curPhrase = 0;                                         // 카운터에서 고른 문구 번호
 var inAdmin = false;                                       // 관리자 설정 화면 중인지
 var shopHasEmail = null;
@@ -133,12 +144,13 @@ function loadShops(){
 }
 function saveShops(){ store.set('shops', JSON.stringify(shops)); }
 function findShop(c){ for(var i=0;i<shops.length;i++){ if(shops[i].code === c) return shops[i]; } return null; }
-function rememberShop(c, name, owned, tables){
+function rememberShop(c, name, owned, tables, unit){
   if(!c) return;
   var sh = findShop(c);
   if(!sh){ sh = { code:c, name:'', tables:0, owned:false }; shops.push(sh); }
   if(typeof name === 'string' && name) sh.name = name.slice(0, 30);
   if(tables > 0) sh.tables = tables;
+  if(typeof unit === 'string' && unit) sh.unit = unit;
   if(owned === true) sh.owned = true;
   saveShops();
 }
@@ -231,10 +243,10 @@ function speak(text){
     speechSynthesis.speak(u);
   }catch(e){}
 }
-function announce(table, text){
-  text = text || CALL_TEXT;
+function announce(table, text, unit){
+  text = text || CALL_TEXT; unit = unit || UNIT0;
   unlockAudio(); chime();
-  setTimeout(function(){ speak(table + '번 테이블 ' + text); }, 450);
+  setTimeout(function(){ speak(table + '번 ' + unit + ' ' + text); }, 450);
   try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
 }
 
@@ -311,9 +323,10 @@ function onCall(p){
   if(mode !== 'staff') return;          // 호출은 직원 폰만 처리
   if(seen[p.id]) return; seen[p.id] = 1;
   var text = (typeof p.text === 'string' && p.text) ? p.text.slice(0, 20) : CALL_TEXT;
-  calls.unshift({ id:p.id, table:table, text:text, ts:p.ts || Date.now(), by:'' });
+  var unit = cleanUnit(p.unit) || UNIT0;
+  calls.unshift({ id:p.id, table:table, text:text, unit:unit, ts:p.ts || Date.now(), by:'' });
   if(calls.length > 30) calls.length = 30;
-  announce(table, text);
+  announce(table, text, unit);
   renderStaff();
 }
 function onAck(p){
@@ -325,13 +338,15 @@ function onAck(p){
   delete pending[p.id];
   if(mode === 'staff'){
     var tb = parseInt(p.table, 10) || 0;
+    var un = cleanUnit(p.unit) || '';
     for(var i=0;i<calls.length;i++){
-      if(calls[i].id === p.id){ calls[i].by = by; if(!tb) tb = calls[i].table; }
+      if(calls[i].id === p.id){ calls[i].by = by; if(!tb) tb = calls[i].table; if(!un) un = calls[i].unit || ''; }
     }
+    un = un || UNIT0;
     if(mine){ toast('내가 갑니다 ✓'); }
     else if(staffStarted){
       // 다른 직원이 먼저 눌렀을 때만 이 폰에서 음성 안내 (눌렀다가 진 사람도 들음)
-      if(tb) speak(by + ' ' + tb + '번 테이블 갑니다');
+      if(tb) speak(by + ' ' + tb + '번 ' + un + ' 갑니다');
       else speak(by + ' 갑니다');
     }
     renderStaff();
@@ -356,7 +371,8 @@ function applyConfig(c){
   var ph = [];
   c.phrases.forEach(function(x){ if(typeof x === 'string' && x && ph.length < 12) ph.push(x.slice(0, 20)); });
   if(!ph.length) return false;
-  cfg = { tables:t, phrases:ph };
+  var un = cleanUnit(c.unit) || UNIT0;
+  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant' };
   if(typeof c.hasEmail === 'boolean') shopHasEmail = c.hasEmail;
   if(curPhrase >= cfg.phrases.length) curPhrase = 0;
   store.set('cfg:' + code, JSON.stringify(cfg));
@@ -382,7 +398,7 @@ function fetchConfig(){
       return;
     }
     if(r.status === 200 && applyConfig(r.data || {})){
-      rememberShop(code, r.data && r.data.name, undefined, cfg.tables);
+      rememberShop(code, r.data && r.data.name, undefined, cfg.tables, cfg.unit);
       if(mode === 'counter') renderCounter();
     }
   });
@@ -409,7 +425,10 @@ function openAdmin(){
     p.appendChild(cb);
   }
 
-  p.appendChild(el('label', null, '테이블 수'));
+  p.appendChild(el('label', null, '번호 이름 (예: 테이블, 병실, 객실)'));
+  var ui = el('input'); ui.type = 'text'; ui.value = cfg.unit; ui.maxLength = 8; ui.autocomplete = 'off';
+  p.appendChild(ui);
+  p.appendChild(el('label', null, '번호 개수'));
   var st = el('div','stepper');
   var minus = el('button', null, '−');
   var num = el('span','n', String(draftT));
@@ -419,7 +438,7 @@ function openAdmin(){
   st.appendChild(minus); st.appendChild(num); st.appendChild(plus);
   p.appendChild(st);
 
-  p.appendChild(el('label', null, '호출 문구 ("N번 테이블 ○○"로 읽어줍니다)'));
+  p.appendChild(el('label', null, '호출 문구 ("N번 ' + cfg.unit + ' ○○"로 읽어줍니다)'));
   var list = el('div');
   p.appendChild(list);
   function drawList(){
@@ -460,7 +479,9 @@ function openAdmin(){
     var a = pw.value;
     if(!a){ toast('관리자 비밀번호를 입력해주세요'); return; }
     save.disabled = true;
-    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP }).then(function(r){
+    var newUnit = cleanUnit(ui.value);
+    if(!newUnit){ save.disabled = false; toast('번호 이름을 입력해주세요'); return; }
+    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit }).then(function(r){
       save.disabled = false;
       if(r.status === 200 && applyConfig(r.data || {})){
         send('config', { ts:Date.now() });   // 다른 폰도 새 설정을 받게 알림
@@ -494,7 +515,8 @@ var ERR = {
   code_taken: '이미 사용 중인 매장 코드입니다. 다른 코드를 입력해주세요',
   bad_password: '비밀번호는 6자 이상 64자 이하로 입력해주세요',
   bad_name: '가게 이름을 입력해주세요',
-  bad_tables: '테이블 수는 1~99 사이로 입력해주세요',
+  bad_tables: '개수는 1~99 사이로 입력해주세요',
+  bad_unit: '번호 이름을 1~8글자로 입력해주세요',
   admin: '관리자 비밀번호가 맞지 않습니다',
   locked: '비밀번호를 여러 번 틀려서 15분 동안 잠겼습니다'
 };
@@ -559,7 +581,7 @@ function stopRunning(){
 function openShop(c, m){
   if(mode) stopRunning();
   curPhrase = 0; shopHasEmail = null;
-  cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT] };
+  cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant' };
   code = c; mode = m; store.set('code', code); store.set('mode', mode);
   start();
 }
@@ -590,7 +612,7 @@ function renderShops(){
     if(running){ var d = el('span','rdot' + (connected ? ' on' : '')); t.appendChild(d); }
     t.appendChild(document.createTextNode(sh.name || sh.code));
     it.appendChild(t);
-    var sub = sh.code + (sh.tables ? ' · 테이블 ' + sh.tables + '개' : '');
+    var sub = sh.code + (sh.tables ? ' · ' + (sh.unit || UNIT0) + ' ' + sh.tables + '개' : '');
     if(running) sub += ' · ' + (mode === 'counter' ? '카운터' : '직원') + ' 실행 중' + (connected ? '' : ' (연결 중…)');
     it.appendChild(el('div','s', sub));
     var row = el('div','row');
@@ -644,7 +666,7 @@ function renderWelcome(){
   var main = viewReset();
   var s = el('div','screen');
   s.appendChild(el('h2', null, '시작하기'));
-  s.appendChild(el('p','hint','카운터에서 테이블 번호를 누르면 홀 직원 이어폰으로 호출이 갑니다.'));
+  s.appendChild(el('p','hint','카운터에서 번호를 누르면 직원 이어폰으로 음성 호출이 갑니다. 식당, 병원, 호텔, 매장 어디서든 쓸 수 있습니다.'));
   var b1 = el('button','big','새 가게 만들기');
   b1.onclick = function(){ renderRegister(); };
   var b2 = el('button','big alt','기존 가게로 들어가기');
@@ -677,17 +699,40 @@ function renderRegister(state){
     s.appendChild(el('p','hint', state.email + ' 로 보낸 6자리 코드를 입력하세요 (10분 안에)'));
     var otp = field(s, '인증 코드', 'text', '6자리 숫자', '', 6, 'numeric');
     var nm = field(s, '가게 이름', 'text', '예: 수라일미', '', 30);
+
+    s.appendChild(el('label', null, '업종 (선택하면 번호 이름과 문구가 채워집니다)'));
+    var chips = el('div','chips');
+    var tpl = TEMPLATES[0];
+    var chipEls = [];
+    s.appendChild(chips);
+    var un = field(s, '번호 이름 (예: 테이블, 병실, 객실)', 'text', '테이블', tpl.unit, 8);
+    var tb = field(s, '번호 개수', 'text', '18', String(tpl.tables), 2, 'numeric');
+    var phHint = el('p','hint','');
+    s.appendChild(phHint);
+    function pickTpl(t){
+      tpl = t;
+      un.value = t.unit; tb.value = String(t.tables);
+      phHint.textContent = '호출 문구: ' + t.phrases.join(', ') + ' (나중에 관리 화면에서 바꿀 수 있습니다)';
+      chipEls.forEach(function(c, i){ c.className = 'chip' + (TEMPLATES[i] === t ? ' sel' : ''); });
+    }
+    TEMPLATES.forEach(function(t){
+      var c = el('button','chip', t.label);
+      c.onclick = function(){ pickTpl(t); };
+      chipEls.push(c); chips.appendChild(c);
+    });
+    pickTpl(tpl);
+
     var sc = field(s, '매장 코드 (직원이 입력할 코드)', 'text', '영문 소문자+숫자 6~30자 (예: myshop-2580)', '', 30);
     var pw = field(s, '관리자 비밀번호 (6자 이상)', 'password', '설정을 바꿀 때 사용합니다', '', 64);
     var pw2 = field(s, '비밀번호 확인', 'password', '', '', 64);
-    var tb = field(s, '테이블 수', 'text', '18', '18', 2, 'numeric');
     var b2 = el('button','big','가게 만들기');
     runBtn(b2, function(done){
       if(pw.value !== pw2.value){ done(); toast('비밀번호가 서로 다릅니다'); return; }
       var shopCode = sc.value.trim().toLowerCase();
       api({
         action:'register', email:state.email, otp:otp.value.trim(), shopCode:shopCode,
-        name:nm.value.trim(), tables:parseInt(tb.value, 10) || 18, password:pw.value
+        name:nm.value.trim(), tables:parseInt(tb.value, 10) || tpl.tables, password:pw.value,
+        kind:tpl.kind, unit:cleanUnit(un.value) || tpl.unit, phrases:tpl.phrases
       }).then(function(r){
         done();
         if(r.status === 200 && r.data && r.data.code) showCreated(r.data.code);
@@ -824,8 +869,8 @@ function renderSetup(){
   ci.autocapitalize = 'off'; ci.autocomplete = 'off'; ci.spellcheck = false;
   s.appendChild(ci);
   s.appendChild(el('p','hint','매장 코드가 같은 폰끼리만 신호가 갑니다. 모든 폰에 똑같이 입력하세요.'));
-  var b1 = el('button','big','카운터로 사용 (테이블 버튼)');
-  var b2 = el('button','big alt','홀 직원으로 사용 (음성 듣기)');
+  var b1 = el('button','big','카운터로 사용 (번호 버튼)');
+  var b2 = el('button','big alt','직원으로 사용 (음성 듣기)');
   function pick(m){
     var c = ci.value.trim().toLowerCase();
     if(c.length < 4){ toast('매장 코드를 4글자 이상 입력해주세요'); return; }
@@ -843,7 +888,7 @@ function renderSetup(){
 function renderCounter(){
   if(inAdmin || !onMain) return;
   var main = $('main');
-  var sig = cfg.tables + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase;
+  var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase;
   if(!$('grid') || main.getAttribute('data-sig') !== sig){
     main.innerHTML = ''; main.setAttribute('data-sig', sig);
     if(cfg.phrases.length > 1){
@@ -855,7 +900,7 @@ function renderCounter(){
       });
       main.appendChild(chips);
     }
-    main.appendChild(el('p','hint','테이블을 누르면 직원 이어폰으로 "N번 테이블 ' + cfg.phrases[curPhrase] + '"가 나옵니다'));
+    main.appendChild(el('p','hint', cfg.unit + ' 번호를 누르면 직원 이어폰으로 "N번 ' + cfg.unit + ' ' + cfg.phrases[curPhrase] + '"가 나옵니다'));
     var grid = el('div','grid'); grid.id = 'grid';
     if(cfg.tables > 24) grid.style.gridTemplateColumns = 'repeat(4,1fr)';
     main.appendChild(grid);
@@ -889,7 +934,7 @@ function pressTable(n){
   try{ if(navigator.vibrate) navigator.vibrate(30); }catch(e){}
   // 두 길로 동시에 보냄: ① 실시간(앱 켜진 폰 즉시) ② 알림 서버(꺼진 폰까지)
   var text = cfg.phrases[curPhrase] || CALL_TEXT;
-  var payload = { id:id, table:n, text:text, ts:Date.now() };
+  var payload = { id:id, table:n, text:text, unit:cfg.unit, ts:Date.now() };
   var pushReq = fetch(FUNCTION_URL, {
     method:'POST', headers:{ 'Content-Type':'application/json' },
     body: JSON.stringify({ action:'call', code:code, table:n, id:id, text:text })
@@ -958,11 +1003,11 @@ function renderStaff(){
   }
   calls.forEach(function(c){
     var it = el('div','item' + (c.by ? ' taken' : ' new'));
-    it.appendChild(el('div','t', c.table + '번 테이블 ' + (c.text || CALL_TEXT)));
+    it.appendChild(el('div','t', c.table + '번 ' + (c.unit || UNIT0) + ' ' + (c.text || CALL_TEXT)));
     it.appendChild(el('div','s', hhmm(c.ts) + (c.by ? ' · ' + c.by + ' 처리중' : '')));
     var row = el('div','row');
     var again = el('button', null, '다시 듣기');
-    again.onclick = function(){ announce(c.table, c.text); };
+    again.onclick = function(){ announce(c.table, c.text, c.unit); };
     row.appendChild(again);
     if(!c.by){
       var go = el('button','go', pending[c.id] ? '전송 중…' : '제가 갈게요');
@@ -972,7 +1017,7 @@ function renderStaff(){
         var name = myName || '직원';
         pending[c.id] = true; renderStaff();
         // 바로 처리중으로 바꾸지 않고, 서버에서 돌아온 순서로 먼저 누른 사람을 정함
-        send('ack', { id:c.id, by:name, cid:myCid, table:c.table }).then(function(r){
+        send('ack', { id:c.id, by:name, cid:myCid, table:c.table, unit:c.unit || UNIT0 }).then(function(r){
           if(r !== 'ok' && !claimed[c.id]){ delete pending[c.id]; toast('전송 실패 – 다시 눌러주세요'); renderStaff(); }
         });
         setTimeout(function(){
