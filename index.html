@@ -118,6 +118,7 @@ var code = store.get('code') || '';    // 매장 코드(모든 폰 동일)
 var myName = store.get('name') || '';
 var sb = null, channel = null, connected = false;
 var wakeLock = null;
+var PAID_UNLOCKED = true;   // 테스트용: true면 두 번째 가게부터 유료 제한을 풀어 둠 (유료 연결 전에는 true, 출시 때 false)
 var UNIT0 = '테이블';
 var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant' };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
 function cleanUnit(x){ return (typeof x === 'string') ? x.trim().replace(/\s+/g, ' ').slice(0, 8) : ''; }
@@ -644,7 +645,7 @@ function renderShops(){
     s.appendChild(it);
   });
 
-  var owned = shops.some(function(x){ return x.owned; });
+  var owned = !PAID_UNLOCKED && shops.some(function(x){ return x.owned; });
   s.appendChild(el('p','hint','가게 추가하기'));
   var j = el('button','big alt','이미 있는 가게 코드로 들어가기 (직원용 · 무료)');
   j.onclick = function(){ renderSetup(); };
@@ -655,7 +656,7 @@ function renderShops(){
     renderRegister();
   };
   s.appendChild(n);
-  s.appendChild(el('p','hint', owned ? '무료로 가게 1개를 쓰는 중입니다' : '무료로 가게 1개를 만들 수 있습니다'));
+  s.appendChild(el('p','hint', PAID_UNLOCKED ? '테스트 중: 가게를 여러 개 만들 수 있습니다' : (owned ? '무료로 가게 1개를 쓰는 중입니다' : '무료로 가게 1개를 만들 수 있습니다')));
   linkBtn(s, '매장 코드·비밀번호를 잊었어요', function(){ renderForgot(); });
   main.appendChild(s);
   listShown = true;
