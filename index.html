@@ -28,6 +28,9 @@
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:520px;margin:0 auto}
   .tbl{aspect-ratio:1/0.82;border-radius:16px;border:2px solid #34343c;background:#23232a;color:#f2f2f4;font-size:34px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
   .tbl small{font-size:12px;font-weight:600;margin-top:4px;min-height:14px}
+  .tbl.haslb{aspect-ratio:auto;min-height:92px;padding:8px 6px}
+  .tbl .lb{font-size:13px;font-weight:700;line-height:1.25;margin-top:4px;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;word-break:keep-all;overflow-wrap:anywhere;text-align:center}
+  .tbl .lb.none{opacity:.35;font-weight:600}
   .tbl:active{transform:scale(.97)}
   .tbl.calling{background:#c0392b;border-color:#ff7a6b;animation:blink 1s infinite}
   .tbl.taken{background:#1e7f4c;border-color:#3ecf6e}
@@ -121,7 +124,7 @@ var sb = null, channel = null, connected = false;
 var wakeLock = null;
 var PAID_UNLOCKED = true;   // 테스트용: true면 두 번째 가게부터 유료 제한을 풀어 둠 (유료 연결 전에는 true, 출시 때 false)
 var UNIT0 = '테이블';
-var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{} };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
+var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{} };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
 function cleanUnit(x){ return (typeof x === 'string') ? x.trim().replace(/\s+/g, ' ').slice(0, 8) : ''; }
 // 업종 템플릿: 번호 이름·개수·기본 문구
 var TEMPLATES = [
@@ -374,6 +377,17 @@ function api(body){
   }).catch(function(){ return { status:0, data:{} }; });
 }
 var LABEL_MAX = 40;   // 번호별 고유 문구 최대 글자 수
+/* 번호 위치(자유 배치): 캔버스 안의 중심 좌표를 퍼센트로 저장 */
+function geom(n){
+  var cols = n <= 9 ? 3 : (n <= 20 ? 4 : 5);
+  var rows = Math.ceil(n / cols);
+  return { cols:cols, rows:rows, w:(100 / cols) - 4, H:Math.max(1.25, rows * 0.95 / cols) };
+}
+function defPos(i, n){      // i: 1부터. 자동 정렬 위치
+  var g = geom(n), c = (i - 1) % g.cols, r = Math.floor((i - 1) / g.cols);
+  return { x:(c + 0.5) * 100 / g.cols, y:(r + 0.5) * 100 / g.rows * (g.rows * 0.95 / g.cols) / g.H };
+}
+function posOf(ly, i, n){ return (ly && ly[String(i)]) || defPos(i, n); }
 function applyConfig(c){
   var t = parseInt(c.tables, 10);
   if(!(t >= 1 && t <= 99) || !Array.isArray(c.phrases) || !c.phrases.length) return false;
@@ -388,7 +402,16 @@ function applyConfig(c){
       if(kn >= 1 && kn <= t && typeof v === 'string' && v.trim()) lb[String(kn)] = v.trim().slice(0, LABEL_MAX);
     }
   }
-  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant', labels:lb };
+  var ly = {};
+  if(c.layout && typeof c.layout === 'object'){
+    for(var lk2 in c.layout){
+      var ln = parseInt(lk2, 10), lv = c.layout[lk2];
+      if(ln >= 1 && ln <= t && lv && typeof lv.x === 'number' && typeof lv.y === 'number'){
+        ly[String(ln)] = { x:Math.max(0, Math.min(100, lv.x)), y:Math.max(0, Math.min(100, lv.y)) };
+      }
+    }
+  }
+  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant', labels:lb, layout:ly };
   if(typeof c.hasEmail === 'boolean') shopHasEmail = c.hasEmail;
   if(curPhrase >= cfg.phrases.length) curPhrase = 0;
   store.set('cfg:' + code, JSON.stringify(cfg));
@@ -427,8 +450,9 @@ function closeAdmin(){
 }
 function openAdmin(){
   inAdmin = true; onMain = true;
-  var draftT = cfg.tables, draftP = cfg.phrases.slice(), draftL = {};
+  var draftT = cfg.tables, draftP = cfg.phrases.slice(), draftL = {}, draftY = {};
   for(var lk in (cfg.labels || {})) draftL[lk] = cfg.labels[lk];
+  for(var yk in (cfg.layout || {})) draftY[yk] = { x:cfg.layout[yk].x, y:cfg.layout[yk].y };
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
   p.appendChild(el('h2', null, '가게 설정'));
@@ -450,8 +474,8 @@ function openAdmin(){
   var minus = el('button', null, '−');
   var num = el('span','n', String(draftT));
   var plus = el('button', null, '+');
-  minus.onclick = function(){ if(draftT > 1){ draftT--; num.textContent = String(draftT); drawNums(); } };
-  plus.onclick = function(){ if(draftT < 99){ draftT++; num.textContent = String(draftT); drawNums(); } };
+  minus.onclick = function(){ if(draftT > 1){ draftT--; num.textContent = String(draftT); drawNums(); drawPos(); } };
+  plus.onclick = function(){ if(draftT < 99){ draftT++; num.textContent = String(draftT); drawNums(); drawPos(); } };
   st.appendChild(minus); st.appendChild(num); st.appendChild(plus);
   p.appendChild(st);
 
@@ -491,6 +515,52 @@ function openAdmin(){
     editBox.appendChild(el('p','hint', cnt ? ('고유 문구 ' + cnt + '개 설정됨 (초록색 번호)') : '아직 고유 문구가 없습니다. 모든 번호가 아래 기본 문구를 씁니다.'));
   }
   drawNums();
+
+  // ---- 번호 위치: 끌어서 원하는 자리로 옮김
+  p.appendChild(el('label', null, '번호 위치 (번호를 손가락으로 끌어서 옮기세요)'));
+  var cvBox = el('div'); p.appendChild(cvBox);
+  var resetPos = el('button','big alt','자동 정렬로 되돌리기');
+  resetPos.onclick = function(){ draftY = {}; drawPos(); };
+  p.appendChild(resetPos);
+  function drawPos(){
+    for(var k in draftY){ if(parseInt(k,10) > draftT) delete draftY[k]; }
+    cvBox.innerHTML = '';
+    var G = geom(draftT);
+    var cv = el('div');
+    cv.style.cssText = 'position:relative;max-width:520px;margin:8px auto;width:100%;aspect-ratio:1/' + G.H + ';border:2px dashed #34343c;border-radius:14px;background:#17171c;touch-action:none';
+    cvBox.appendChild(cv);
+    for(var n=1; n<=draftT; n++){
+      (function(n){
+        var pp = posOf(draftY, n, draftT);
+        var b = el('div', null, String(n));
+        b.style.cssText = 'position:absolute;left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);width:' + G.w + '%;aspect-ratio:1/0.85;display:flex;align-items:center;justify-content:center;border-radius:12px;border:2px solid ' + (draftY[String(n)] ? '#3ecf6e' : '#34343c') + ';background:#23232a;color:#f2f2f4;font-weight:800;font-size:' + (G.cols >= 5 ? 18 : 24) + 'px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none';
+        b.onpointerdown = function(ev){
+          ev.preventDefault();
+          try{ b.setPointerCapture(ev.pointerId); }catch(e){}
+          if(!Object.keys(draftY).length){      // 처음 옮길 때: 지금 자동 위치를 전부 저장해 둠
+            for(var i=1; i<=draftT; i++) draftY[String(i)] = defPos(i, draftT);
+          }
+          b.style.zIndex = '5'; b.style.borderColor = '#3ecf6e';
+          function mv(e2){
+            var r = cv.getBoundingClientRect();
+            if(!r.width || !r.height) return;
+            var x = Math.max(0, Math.min(100, (e2.clientX - r.left) / r.width * 100));
+            var y = Math.max(0, Math.min(100, (e2.clientY - r.top) / r.height * 100));
+            draftY[String(n)] = { x:Math.round(x * 10) / 10, y:Math.round(y * 10) / 10 };
+            b.style.left = x + '%'; b.style.top = y + '%';
+          }
+          function up(){
+            b.onpointermove = null; b.onpointerup = null; b.onpointercancel = null;
+            b.style.zIndex = '';
+          }
+          mv(ev);
+          b.onpointermove = mv; b.onpointerup = up; b.onpointercancel = up;
+        };
+        cv.appendChild(b);
+      })(n);
+    }
+  }
+  drawPos();
 
   p.appendChild(el('label', null, '기본 문구 (고유 문구가 없는 번호용 – "N번 ' + cfg.unit + ' ○○"로 읽어줍니다)'));
   var list = el('div');
@@ -535,7 +605,7 @@ function openAdmin(){
     save.disabled = true;
     var newUnit = cleanUnit(ui.value);
     if(!newUnit){ save.disabled = false; toast('번호 이름을 입력해주세요'); return; }
-    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit, labels:draftL }).then(function(r){
+    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit, labels:draftL, layout:draftY }).then(function(r){
       save.disabled = false;
       if(r.status === 200 && applyConfig(r.data || {})){
         send('config', { ts:Date.now() });   // 다른 폰도 새 설정을 받게 알림
@@ -635,7 +705,7 @@ function stopRunning(){
 function openShop(c, m){
   if(mode) stopRunning();
   curPhrase = 0; shopHasEmail = null;
-  cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{} };
+  cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{} };
   code = c; mode = m; store.set('code', code); store.set('mode', mode);
   start();
 }
@@ -942,7 +1012,7 @@ function renderSetup(){
 function renderCounter(){
   if(inAdmin || !onMain) return;
   var main = $('main');
-  var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + JSON.stringify(cfg.labels || {});
+  var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + JSON.stringify(cfg.labels || {}) + '|' + JSON.stringify(cfg.layout || {});
   if(!$('grid') || main.getAttribute('data-sig') !== sig){
     main.innerHTML = ''; main.setAttribute('data-sig', sig);
     if(cfg.phrases.length > 1){
@@ -958,15 +1028,24 @@ function renderCounter(){
     main.appendChild(el('p','hint', hasLb
       ? '번호를 누르면 설정해 둔 문구가 직원 이어폰으로 나갑니다 (문구가 없는 번호는 "N번 ' + cfg.unit + ' ' + cfg.phrases[curPhrase] + '")'
       : cfg.unit + ' 번호를 누르면 직원 이어폰으로 "N번 ' + cfg.unit + ' ' + cfg.phrases[curPhrase] + '"가 나옵니다'));
-    var grid = el('div','grid'); grid.id = 'grid';
-    if(cfg.tables > 24) grid.style.gridTemplateColumns = 'repeat(4,1fr)';
+    var hasLy = Object.keys(cfg.layout || {}).length > 0;
+    var G = geom(cfg.tables);
+    var grid = el('div', hasLy ? 'cv' : 'grid'); grid.id = 'grid';
+    if(hasLy){
+      grid.style.cssText = 'position:relative;max-width:520px;margin:0 auto;width:100%;aspect-ratio:1/' + G.H;
+    } else if(cfg.tables > 24 && !hasLb) grid.style.gridTemplateColumns = 'repeat(4,1fr)';
     main.appendChild(grid);
     for(var n=1; n<=cfg.tables; n++){
       (function(n){
-        var b = el('button','tbl'); b.id = 'tb' + n;
+        var b = el('button','tbl' + (hasLb ? ' haslb' : '')); b.id = 'tb' + n;
         b.appendChild(el('span', null, String(n)));
+        if(hasLb){ var lbl = (cfg.labels && cfg.labels[String(n)]) || ''; b.appendChild(el('div','lb' + (lbl ? '' : ' none'), lbl || cfg.phrases[curPhrase])); }
         b.appendChild(el('small', null, ''));
         b.title = (cfg.labels && cfg.labels[String(n)]) || '';
+        if(hasLy){
+          var pp = posOf(cfg.layout, n, cfg.tables);
+          b.style.cssText = 'position:absolute;left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);width:' + G.w + '%;aspect-ratio:1/0.85;min-height:0;overflow:hidden;padding:4px 3px;font-size:' + (G.cols >= 5 ? 22 : 28) + 'px';
+        }
         b.onclick = function(){ pressTable(n); };
         grid.appendChild(b);
       })(n);
@@ -977,8 +1056,8 @@ function renderCounter(){
     var st = tableState[i];
     if(st && now - st.ts > (st.by ? TAKEN_MS : FLASH_MS)){ delete tableState[i]; st = null; }
     var b = $('tb' + i);
-    b.className = 'tbl' + (st ? (st.by ? ' taken' : ' calling') : '');
-    b.lastChild.textContent = st ? (st.by ? st.by + ' 출발' : '호출중') : ((cfg.labels && cfg.labels[String(i)]) ? '●' : '');
+    b.className = 'tbl' + (b.className.indexOf('haslb') >= 0 ? ' haslb' : '') + (st ? (st.by ? ' taken' : ' calling') : '');
+    b.lastChild.textContent = st ? (st.by ? st.by + ' 출발' : '호출중') : '';
   }
 }
 function pressTable(n){
