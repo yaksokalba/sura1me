@@ -25,13 +25,16 @@
   input[type=text],input[type=password]{width:100%;font-size:18px;padding:14px;border-radius:12px;border:1px solid #3a3a42;background:#202026;color:#fff}
   .big{display:block;width:100%;font-size:20px;font-weight:700;padding:18px;border-radius:14px;border:0;background:#f5a623;color:#1b1b1f;margin-top:14px}
   .big.alt{background:#2e2e36;color:#f2f2f4}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:520px;margin:0 auto}
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:520px;margin:0 auto}
   .tbl{aspect-ratio:1/0.82;border-radius:16px;border:2px solid #34343c;background:#23232a;color:#f2f2f4;font-size:34px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
   .tbl small{font-size:12px;font-weight:600;margin-top:4px;min-height:14px}
-  .tbl.haslb{aspect-ratio:auto;min-height:92px;padding:8px 6px}
-  .tbl .lb{font-size:13px;font-weight:700;line-height:1.25;margin-top:4px;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;word-break:keep-all;overflow-wrap:anywhere;text-align:center}
+  .tbl.haslb{position:relative;overflow:hidden;min-height:0;padding:6px 5px 20px}
+  .tbl.haslb small{position:absolute;left:0;right:0;bottom:3px;margin:0;min-height:0}
+  .tbl .lb.only{position:absolute;left:6px;right:6px;top:6px;bottom:22px}
+  .tbl .lb{font-size:11px;font-weight:700;line-height:1.25;margin-top:2px;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all;overflow-wrap:anywhere;text-align:center}
   .tbl .lb.none{opacity:.35;font-weight:600}
-  .tbl .lb.only{font-size:18px;font-weight:800;line-height:1.3;margin-top:0;-webkit-line-clamp:4}
+  .tbl .lb.only,.lb.only{min-height:0;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;font-weight:800;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere;opacity:1;-webkit-line-clamp:unset;box-sizing:border-box}
+  .tbl{min-width:0}
   .tbl:active{transform:scale(.97)}
   .tbl.calling{background:#c0392b;border-color:#ff7a6b;animation:blink 1s infinite}
   .tbl.taken{background:#1e7f4c;border-color:#3ecf6e}
@@ -378,6 +381,21 @@ function api(body){
   }).catch(function(){ return { status:0, data:{} }; });
 }
 var LABEL_MAX = 40;   // 번호별 고유 문구 최대 글자 수
+/* 문구가 칸 크기에 비례해 딱 맞게 보이도록 글자 크기를 자동으로 조절 */
+function fitLabels(root){
+  if(!root) return;
+  var list = root.querySelectorAll('.lb.only');
+  for(var i=0; i<list.length; i++){
+    var bx = list[i];
+    if(!bx.clientHeight || !bx.clientWidth) continue;
+    var fs = Math.min(36, Math.max(10, Math.floor(bx.clientHeight * 0.5)));
+    bx.style.fontSize = fs + 'px';
+    while(fs > 9 && (bx.scrollHeight > bx.clientHeight + 1 || bx.scrollWidth > bx.clientWidth + 1)){
+      fs--; bx.style.fontSize = fs + 'px';
+    }
+  }
+}
+window.addEventListener('resize', function(){ var g = $('grid'); if(g) fitLabels(g); });
 /* 번호 위치(자유 배치): 캔버스 안의 중심 좌표를 퍼센트로 저장 */
 function geom(n){
   var cols = n <= 9 ? 3 : (n <= 20 ? 4 : 5);
@@ -490,7 +508,7 @@ function openAdmin(){
 
   // ---- 번호별 고유 문구: 번호를 눌러 그 번호만의 문구를 정함
   p.appendChild(el('label', null, '번호별 고유 문구 (번호를 눌러 정하세요)'));
-  var numGrid = el('div','grid'); numGrid.style.gridTemplateColumns = 'repeat(6,1fr)'; numGrid.style.gap = '6px';
+  var numGrid = el('div','grid'); numGrid.style.gridTemplateColumns = 'repeat(6,minmax(0,1fr))'; numGrid.style.gap = '6px';
   p.appendChild(numGrid);
   var editBox = el('div'); p.appendChild(editBox);
   var selNum = 0;
@@ -517,7 +535,7 @@ function openAdmin(){
         var v = li.value.trim();
         if(v) draftL[String(selNum)] = v; else delete draftL[String(selNum)];
       };
-      li.onchange = function(){ drawNums(); };
+      li.onchange = function(){ drawNums(); drawPos(); };
       editBox.appendChild(li);
     }
     var cnt = Object.keys(draftL).length;
@@ -541,7 +559,8 @@ function openAdmin(){
     for(var n=1; n<=draftT; n++){
       (function(n){
         var pp = posOf(draftY, n, draftT);
-        var b = el('div', null, String(n));
+        var b = el('div', null, '');
+        if(draftL[String(n)]){ var lx = el('div','lb only', draftL[String(n)]); lx.style.cssText = 'width:100%;height:100%;pointer-events:none'; b.appendChild(lx); } else b.textContent = String(n);
         b.style.cssText = 'position:absolute;left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);width:' + G.w + '%;aspect-ratio:1/0.85;display:flex;align-items:center;justify-content:center;border-radius:12px;border:2px solid ' + (draftY[String(n)] ? '#3ecf6e' : '#34343c') + ';background:#23232a;color:#f2f2f4;font-weight:800;font-size:' + (G.cols >= 5 ? 18 : 24) + 'px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none';
         b.onpointerdown = function(ev){
           ev.preventDefault();
@@ -577,8 +596,10 @@ function openAdmin(){
         cv.appendChild(b);
       })(n);
     }
+    fitLabels(cv);
   }
   drawPos();
+  setTimeout(function(){ fitLabels(cvBox); }, 0);
 
   p.appendChild(el('label', null, '기본 문구 (고유 문구가 없는 번호용 – "N번 ' + cfg.unit + ' ○○"로 읽어줍니다)'));
   var list = el('div');
@@ -1055,7 +1076,7 @@ function renderCounter(){
     var grid = el('div', hasLy ? 'cv' : 'grid'); grid.id = 'grid';
     if(hasLy){
       grid.style.cssText = 'position:relative;max-width:520px;margin:0 auto;width:100%;aspect-ratio:1/' + G.H;
-    } else if(cfg.tables > 24 && !hasLb) grid.style.gridTemplateColumns = 'repeat(4,1fr)';
+    } else if(cfg.tables > 24 && !hasLb) grid.style.gridTemplateColumns = 'repeat(4,minmax(0,1fr))';
     main.appendChild(grid);
     for(var n=1; n<=cfg.tables; n++){
       (function(n){
@@ -1072,12 +1093,13 @@ function renderCounter(){
         b.title = (cfg.labels && cfg.labels[String(n)]) || '';
         if(hasLy){
           var pp = posOf(cfg.layout, n, cfg.tables);
-          b.style.cssText = 'position:absolute;left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);width:' + G.w + '%;aspect-ratio:1/0.85;min-height:0;overflow:hidden;padding:4px 3px;font-size:' + (G.cols >= 5 ? 22 : 28) + 'px';
+          b.style.cssText = 'position:absolute;left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);width:' + G.w + '%;aspect-ratio:1/0.85;min-height:0;overflow:hidden;padding:4px 3px 18px;font-size:' + (G.cols >= 5 ? 22 : 28) + 'px';
         }
         b.onclick = function(){ pressTable(n); };
         grid.appendChild(b);
       })(n);
     }
+    fitLabels(grid);
   }
   var now = Date.now();
   for(var i=1; i<=cfg.tables; i++){
