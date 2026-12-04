@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>수라일미 호출</title>
+<title>테이블 호출</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;background:#17171a;color:#f2f2f4;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
@@ -69,7 +69,7 @@
 </head>
 <body>
 <header>
-  <h1 id="title">수라일미 호출</h1>
+  <h1 id="title">테이블 호출</h1>
   <span class="dot" id="dot" title="연결 상태"></span>
   <button class="gear" id="admin" hidden>관리</button>
   <button class="gear" id="gear" hidden>설정</button>
@@ -388,6 +388,13 @@ function defPos(i, n){      // i: 1부터. 자동 정렬 위치
   return { x:(c + 0.5) * 100 / g.cols, y:(r + 0.5) * 100 / g.rows * (g.rows * 0.95 / g.cols) / g.H };
 }
 function posOf(ly, i, n){ return (ly && ly[String(i)]) || defPos(i, n); }
+function snapPos(x, y, n){   // 손가락 위치를 가장 가까운 칸 중앙으로 맞춤
+  var g = geom(n), cw = 100 / g.cols, rh = 100 * (0.95 / g.cols) / g.H;
+  var rmax = Math.max(g.rows, Math.floor(100 / rh)) - 1;
+  var c = Math.max(0, Math.min(g.cols - 1, Math.round(x / cw - 0.5)));
+  var r = Math.max(0, Math.min(rmax, Math.round(y / rh - 0.5)));
+  return { x:Math.round((c + 0.5) * cw * 10) / 10, y:Math.round((r + 0.5) * rh * 10) / 10 };
+}
 function applyConfig(c){
   var t = parseInt(c.tables, 10);
   if(!(t >= 1 && t <= 99) || !Array.isArray(c.phrases) || !c.phrases.length) return false;
@@ -438,6 +445,7 @@ function fetchConfig(){
     }
     if(r.status === 200 && applyConfig(r.data || {})){
       rememberShop(code, r.data && r.data.name, undefined, cfg.tables, cfg.unit);
+      if(onMain && !listShown && !inAdmin) runTitle();
       if(mode === 'counter') renderCounter();
     }
   });
@@ -541,17 +549,26 @@ function openAdmin(){
             for(var i=1; i<=draftT; i++) draftY[String(i)] = defPos(i, draftT);
           }
           b.style.zIndex = '5'; b.style.borderColor = '#3ecf6e';
+          var start = { x:draftY[String(n)].x, y:draftY[String(n)].y };   // 원래 자리 (자리가 겹치면 서로 바꿈)
           function mv(e2){
             var r = cv.getBoundingClientRect();
             if(!r.width || !r.height) return;
             var x = Math.max(0, Math.min(100, (e2.clientX - r.left) / r.width * 100));
             var y = Math.max(0, Math.min(100, (e2.clientY - r.top) / r.height * 100));
-            draftY[String(n)] = { x:Math.round(x * 10) / 10, y:Math.round(y * 10) / 10 };
-            b.style.left = x + '%'; b.style.top = y + '%';
+            var sp = snapPos(x, y, draftT);      // 가장 가까운 칸에 딱 맞게
+            draftY[String(n)] = sp;
+            b.style.left = sp.x + '%'; b.style.top = sp.y + '%';
           }
           function up(){
             b.onpointermove = null; b.onpointerup = null; b.onpointercancel = null;
             b.style.zIndex = '';
+            var me = draftY[String(n)];
+            for(var k in draftY){            // 이미 다른 번호가 있는 칸이면 그 번호를 내 원래 자리로 보냄
+              if(k !== String(n) && Math.abs(draftY[k].x - me.x) < 1 && Math.abs(draftY[k].y - me.y) < 1){
+                draftY[k] = { x:start.x, y:start.y };
+              }
+            }
+            drawPos();
           }
           mv(ev);
           b.onpointermove = mv; b.onpointerup = up; b.onpointercancel = up;
@@ -651,7 +668,7 @@ function errText(r){
 }
 function topHide(){
   $('gear').hidden = true; $('admin').hidden = true;
-  $('title').textContent = '수라일미 호출';
+  $('title').textContent = '테이블 호출';
 }
 function viewReset(){
   onMain = false; listShown = false;
@@ -710,11 +727,15 @@ function openShop(c, m){
   start();
 }
 // 실행 중인 가게의 화면으로 돌아가기 (연결은 그대로)
+function runTitle(){
+  var sh = findShop(code);
+  $('title').textContent = ((sh && sh.name) || code) + ' · ' + (mode === 'counter' ? '카운터' : '홀 직원');
+}
 function openRunning(){
   onMain = true; listShown = false;
   $('gear').hidden = false;
   $('admin').hidden = (mode !== 'counter');
-  $('title').textContent = '수라일미 · ' + (mode === 'counter' ? '카운터' : '홀 직원');
+  runTitle();
   if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); } else renderStaff();
 }
 function finishWith(sc, m){ openShop(sc, m); }
@@ -984,7 +1005,7 @@ function renderClaim(state){
 function renderSetup(){
   onMain = false; listShown = false;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
-  $('title').textContent = '수라일미 호출';
+  $('title').textContent = '테이블 호출';
   $('gear').hidden = true;
   $('admin').hidden = true;
   var s = el('div','screen');
@@ -1174,7 +1195,7 @@ function start(){
   onMain = true; listShown = false;
   $('gear').hidden = false;
   $('admin').hidden = (mode !== 'counter');
-  $('title').textContent = '수라일미 · ' + (mode === 'counter' ? '카운터' : '홀 직원');
+  runTitle();
   loadCachedConfig();                 // 인터넷이 느려도 마지막 설정으로 바로 표시
   connect(); requestWake();
   if(mode === 'counter') renderCounter(); else renderStaff();
