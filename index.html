@@ -128,7 +128,7 @@ var sb = null, channel = null, connected = false;
 var wakeLock = null;
 var PAID_UNLOCKED = true;   // 테스트용: true면 두 번째 가게부터 유료 제한을 풀어 둠 (유료 연결 전에는 true, 출시 때 false)
 var UNIT0 = '테이블';
-var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{} };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
+var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{}, lstyle:{} };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
 function cleanUnit(x){ return (typeof x === 'string') ? x.trim().replace(/\s+/g, ' ').slice(0, 8) : ''; }
 // 업종 템플릿: 번호 이름·개수·기본 문구
 var TEMPLATES = [
@@ -382,6 +382,15 @@ function api(body){
 }
 var LABEL_MAX = 40;   // 번호별 고유 문구 최대 글자 수
 /* 문구가 칸 크기에 비례해 딱 맞게 보이도록 글자 크기를 자동으로 조절 */
+/* 문구 모양: 가로(l/c/r)·세로(t/m/b) 정렬, 글자 크기(s: 0=자동 최대, 8~48 = 최대 크기의 s/48) */
+function applyLS(node, st){
+  st = st || {};
+  var h = st.h || 'c', v = st.v || 'm';
+  node.style.justifyContent = h === 'l' ? 'flex-start' : (h === 'r' ? 'flex-end' : 'center');
+  node.style.alignItems = v === 't' ? 'flex-start' : (v === 'b' ? 'flex-end' : 'center');
+  node.style.textAlign = h === 'l' ? 'left' : (h === 'r' ? 'right' : 'center');
+  node.setAttribute('data-s', String(st.s || 0));
+}
 function fitLabels(root){
   if(!root) return;
   var list = root.querySelectorAll('.lb.only');
@@ -393,6 +402,8 @@ function fitLabels(root){
     while(fs > 9 && (bx.scrollHeight > bx.clientHeight + 1 || bx.scrollWidth > bx.clientWidth + 1)){
       fs--; bx.style.fontSize = fs + 'px';
     }
+    var sc = parseInt(bx.getAttribute('data-s') || '0', 10);
+    if(sc > 0) bx.style.fontSize = Math.max(7, Math.round(fs * sc / 48)) + 'px';
   }
 }
 window.addEventListener('resize', function(){ var g = $('grid'); if(g) fitLabels(g); });
@@ -437,7 +448,16 @@ function applyConfig(c){
       }
     }
   }
-  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant', labels:lb, layout:ly };
+  var ls = {};
+  if(c.lstyle && typeof c.lstyle === 'object'){
+    for(var sk in c.lstyle){
+      var sn = parseInt(sk, 10), sv = c.lstyle[sk];
+      if(sn >= 1 && sn <= t && sv && typeof sv === 'object'){
+        ls[String(sn)] = { h:('lcr'.indexOf(sv.h) >= 0 && sv.h) ? sv.h : 'c', v:('tmb'.indexOf(sv.v) >= 0 && sv.v) ? sv.v : 'm', s:(typeof sv.s === 'number' && sv.s > 0) ? Math.max(8, Math.min(48, Math.round(sv.s))) : 0 };
+      }
+    }
+  }
+  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant', labels:lb, layout:ly, lstyle:ls };
   if(typeof c.hasEmail === 'boolean') shopHasEmail = c.hasEmail;
   if(curPhrase >= cfg.phrases.length) curPhrase = 0;
   store.set('cfg:' + code, JSON.stringify(cfg));
@@ -477,8 +497,9 @@ function closeAdmin(){
 }
 function openAdmin(){
   inAdmin = true; onMain = true;
-  var draftT = cfg.tables, draftP = cfg.phrases.slice(), draftL = {}, draftY = {};
+  var draftT = cfg.tables, draftP = cfg.phrases.slice(), draftL = {}, draftY = {}, draftS = {};
   for(var lk in (cfg.labels || {})) draftL[lk] = cfg.labels[lk];
+  for(var lsk in (cfg.lstyle || {})) draftS[lsk] = { h:cfg.lstyle[lsk].h, v:cfg.lstyle[lsk].v, s:cfg.lstyle[lsk].s };
   for(var yk in (cfg.layout || {})) draftY[yk] = { x:cfg.layout[yk].x, y:cfg.layout[yk].y };
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
@@ -515,6 +536,7 @@ function openAdmin(){
   function drawNums(){
     numGrid.innerHTML = '';
     for(var k in draftL){ if(parseInt(k,10) > draftT) delete draftL[k]; }
+    for(var k2 in draftS){ if(parseInt(k2,10) > draftT) delete draftS[k2]; }
     if(selNum > draftT) selNum = 0;
     for(var n=1; n<=draftT; n++){
       (function(n){
@@ -537,10 +559,39 @@ function openAdmin(){
       };
       li.onchange = function(){ drawNums(); drawPos(); };
       editBox.appendChild(li);
+      if(draftL[String(selNum)]){
+        var key = String(selNum);
+        var st = draftS[key] || (draftS[key] = { h:'c', v:'m', s:0 });
+        var seg = function(title, opts, cur, onPick){
+          var row = el('div'); row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:8px 0';
+          var t = el('span', null, title); t.style.cssText = 'width:44px;font-size:13px;color:#9a9aa6'; row.appendChild(t);
+          opts.forEach(function(o){
+            var bt = el('button', null, o[1]); bt.type = 'button';
+            bt.style.cssText = 'flex:1;padding:9px 0;border-radius:10px;border:1px solid #34343c;font-size:14px;font-weight:700;color:#f2f2f4;background:' + (cur === o[0] ? '#2f6fe4' : '#23232a');
+            bt.onclick = function(){ onPick(o[0]); drawNums(); drawPos(); };
+            row.appendChild(bt);
+          });
+          return row;
+        };
+        editBox.appendChild(seg('가로', [['l','왼쪽'],['c','가운데'],['r','오른쪽']], st.h, function(x){ st.h = x; }));
+        editBox.appendChild(seg('세로', [['t','위'],['m','가운데'],['b','아래']], st.v, function(x){ st.v = x; }));
+        var srow = el('div'); srow.style.cssText = 'display:flex;align-items:center;gap:8px;margin:8px 0';
+        var stt = el('span', null, '크기'); stt.style.cssText = 'width:44px;font-size:13px;color:#9a9aa6'; srow.appendChild(stt);
+        var rg = el('input'); rg.type = 'range'; rg.min = '8'; rg.max = '48'; rg.step = '2'; rg.value = String(st.s || 48); rg.style.cssText = 'flex:1;padding:0;height:28px';
+        var sv2 = el('span', null, st.s ? Math.round(st.s / 48 * 100) + '%' : '자동'); sv2.style.cssText = 'width:44px;text-align:right;font-size:13px;font-weight:700';
+        rg.oninput = function(){
+          var n2 = parseInt(rg.value, 10); st.s = n2 >= 48 ? 0 : n2;
+          sv2.textContent = st.s ? Math.round(st.s / 48 * 100) + '%' : '자동';
+          drawPos();
+        };
+        srow.appendChild(rg); srow.appendChild(sv2);
+        editBox.appendChild(srow);
+      }
     }
     var cnt = Object.keys(draftL).length;
     editBox.appendChild(el('p','hint', cnt ? ('고유 문구 ' + cnt + '개 설정됨 (초록색 번호)') : '아직 고유 문구가 없습니다. 모든 번호가 아래 기본 문구를 씁니다.'));
   }
+  function pruneS(){ var o = {}; for(var k in draftS){ if(draftL[k]) o[k] = draftS[k]; } return o; }
   drawNums();
 
   // ---- 번호 위치: 끌어서 원하는 자리로 옮김
@@ -560,7 +611,7 @@ function openAdmin(){
       (function(n){
         var pp = posOf(draftY, n, draftT);
         var b = el('div', null, '');
-        if(draftL[String(n)]){ var lx = el('div','lb only', draftL[String(n)]); lx.style.cssText = 'width:100%;height:100%;pointer-events:none'; b.appendChild(lx); } else b.textContent = String(n);
+        if(draftL[String(n)]){ var lx = el('div','lb only', draftL[String(n)]); lx.style.cssText = 'width:100%;height:100%;pointer-events:none'; applyLS(lx, draftS[String(n)]); b.appendChild(lx); } else b.textContent = String(n);
         b.style.cssText = 'position:absolute;left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);width:' + G.w + '%;aspect-ratio:1/0.85;display:flex;align-items:center;justify-content:center;border-radius:12px;border:2px solid ' + (draftY[String(n)] ? '#3ecf6e' : '#34343c') + ';background:#23232a;color:#f2f2f4;font-weight:800;font-size:' + (G.cols >= 5 ? 18 : 24) + 'px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none';
         b.onpointerdown = function(ev){
           ev.preventDefault();
@@ -644,7 +695,7 @@ function openAdmin(){
     save.disabled = true;
     var newUnit = cleanUnit(ui.value);
     if(!newUnit){ save.disabled = false; toast('번호 이름을 입력해주세요'); return; }
-    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit, labels:draftL, layout:draftY }).then(function(r){
+    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit, labels:draftL, layout:draftY, lstyle:pruneS() }).then(function(r){
       save.disabled = false;
       if(r.status === 200 && applyConfig(r.data || {})){
         send('config', { ts:Date.now() });   // 다른 폰도 새 설정을 받게 알림
@@ -744,7 +795,7 @@ function stopRunning(){
 function openShop(c, m){
   if(mode) stopRunning();
   curPhrase = 0; shopHasEmail = null;
-  cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{} };
+  cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{}, lstyle:{} };
   code = c; mode = m; store.set('code', code); store.set('mode', mode);
   start();
 }
@@ -1055,7 +1106,7 @@ function renderSetup(){
 function renderCounter(){
   if(inAdmin || !onMain) return;
   var main = $('main');
-  var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + JSON.stringify(cfg.labels || {}) + '|' + JSON.stringify(cfg.layout || {});
+  var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + JSON.stringify(cfg.labels || {}) + '|' + JSON.stringify(cfg.lstyle || {}) + '|' + JSON.stringify(cfg.layout || {});
   if(!$('grid') || main.getAttribute('data-sig') !== sig){
     main.innerHTML = ''; main.setAttribute('data-sig', sig);
     if(cfg.phrases.length > 1){
@@ -1083,7 +1134,7 @@ function renderCounter(){
         var b = el('button','tbl' + (hasLb ? ' haslb' : '')); b.id = 'tb' + n;
         var lbl = (cfg.labels && cfg.labels[String(n)]) || '';
         if(lbl){
-          b.appendChild(el('div','lb only', lbl));      // 고유 문구가 있는 칸은 번호 없이 문구만 보임
+          var lnode = el('div','lb only', lbl); applyLS(lnode, cfg.lstyle && cfg.lstyle[String(n)]); b.appendChild(lnode);      // 고유 문구가 있는 칸은 번호 없이 문구만 보임
           b.setAttribute('aria-label', n + '번 ' + lbl);
         } else {
           b.appendChild(el('span', null, String(n)));
