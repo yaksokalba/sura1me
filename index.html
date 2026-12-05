@@ -643,59 +643,93 @@ function openAdmin(){
   function pruneS(){ var o = {}; for(var k in draftS){ if(draftL[k]) o[k] = draftS[k]; } return o; }
   drawNums();
 
-  // ---- 번호 위치: 끌어서 원하는 자리로 옮김
-  p.appendChild(el('label', null, '번호 위치 (번호를 손가락으로 끌어서 옮기세요)'));
+  // ---- 번호 위치: 끌어서 놓으면 나머지가 옆으로 밀려남 (순서 바꾸기)
+  p.appendChild(el('label', null, '번호 위치 (번호를 끌어서 원하는 자리에 놓으면 나머지가 밀려납니다)'));
   var cvBox = el('div'); p.appendChild(cvBox);
   var resetPos = el('button','big alt','자동 정렬로 되돌리기');
-  resetPos.onclick = function(){ draftY = {}; drawPos(); };
+  var draftO = [];   // 칸 순서: draftO[0]이 첫 번째 칸에 놓이는 번호
+  (function(){      // 저장된 위치(좌표)를 순서로 바꿈
+    var G0 = geom(draftT), cw0 = 100 / G0.cols, rh0 = 100 * (0.95 / G0.cols) / G0.H, items = [];
+    for(var q=1; q<=draftT; q++){
+      var pq = draftY[String(q)], idx = q - 1;
+      if(pq){
+        var c0 = Math.max(0, Math.min(G0.cols - 1, Math.round(pq.x / cw0 - 0.5)));
+        var r0 = Math.max(0, Math.round(pq.y / rh0 - 0.5));
+        idx = r0 * G0.cols + c0;
+      }
+      items.push({ n:q, idx:idx });
+    }
+    items.sort(function(a, b){ return a.idx - b.idx || a.n - b.n; });
+    draftO = items.map(function(it){ return it.n; });
+  })();
+  function normOrder(){
+    var seen = {}, o = [];
+    draftO.forEach(function(n){ if(n >= 1 && n <= draftT && !seen[n]){ seen[n] = 1; o.push(n); } });
+    for(var q=1; q<=draftT; q++){ if(!seen[q]) o.push(q); }
+    draftO = o;
+  }
+  function orderToLayout(){
+    var same = draftO.every(function(n, i){ return n === i + 1; });
+    draftY = {};
+    if(same) return;
+    draftO.forEach(function(n, i){
+      var pp = defPos(i + 1, draftT);
+      draftY[String(n)] = { x:Math.round(pp.x * 10) / 10, y:Math.round(pp.y * 10) / 10 };
+    });
+  }
+  resetPos.onclick = function(){ draftO = []; normOrder(); orderToLayout(); drawPos(); };
   p.appendChild(resetPos);
   function drawPos(){
-    for(var k in draftY){ if(parseInt(k,10) > draftT) delete draftY[k]; }
+    normOrder(); orderToLayout();
     cvBox.innerHTML = '';
-    var G = geom(draftT);
+    var G = geom(draftT), chips = {}, live = draftO.slice();
     var cv = el('div');
     cv.style.cssText = 'position:relative;max-width:520px;margin:8px auto;width:100%;aspect-ratio:1/' + G.H + ';border:2px dashed #34343c;border-radius:14px;background:#17171c;touch-action:none';
     cvBox.appendChild(cv);
-    for(var n=1; n<=draftT; n++){
-      (function(n){
-        var pp = posOf(draftY, n, draftT);
-        var b = el('div', null, '');
-        if(draftL[String(n)]){ var lx = el('div','lb only', draftL[String(n)]); lx.style.cssText = 'width:100%;height:100%;pointer-events:none'; applyLS(lx, draftS[String(n)]); b.appendChild(lx); } else b.textContent = String(n);
-        b.style.cssText = 'position:absolute;left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);width:' + G.w + '%;aspect-ratio:1/0.85;display:flex;align-items:center;justify-content:center;border-radius:12px;border:2px solid ' + (draftY[String(n)] ? '#3ecf6e' : '#34343c') + ';background:#23232a;color:#f2f2f4;font-weight:800;font-size:' + (G.cols >= 5 ? 18 : 24) + 'px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none';
-        b.onpointerdown = function(ev){
-          ev.preventDefault();
-          try{ b.setPointerCapture(ev.pointerId); }catch(e){}
-          if(!Object.keys(draftY).length){      // 처음 옮길 때: 지금 자동 위치를 전부 저장해 둠
-            for(var i=1; i<=draftT; i++) draftY[String(i)] = defPos(i, draftT);
-          }
-          b.style.zIndex = '5'; b.style.borderColor = '#3ecf6e';
-          var start = { x:draftY[String(n)].x, y:draftY[String(n)].y };   // 원래 자리 (자리가 겹치면 서로 바꿈)
-          function mv(e2){
-            var r = cv.getBoundingClientRect();
-            if(!r.width || !r.height) return;
-            var x = Math.max(0, Math.min(100, (e2.clientX - r.left) / r.width * 100));
-            var y = Math.max(0, Math.min(100, (e2.clientY - r.top) / r.height * 100));
-            var sp = snapPos(x, y, draftT);      // 가장 가까운 칸에 딱 맞게
-            draftY[String(n)] = sp;
-            b.style.left = sp.x + '%'; b.style.top = sp.y + '%';
-          }
-          function up(){
-            b.onpointermove = null; b.onpointerup = null; b.onpointercancel = null;
-            b.style.zIndex = '';
-            var me = draftY[String(n)];
-            for(var k in draftY){            // 이미 다른 번호가 있는 칸이면 그 번호를 내 원래 자리로 보냄
-              if(k !== String(n) && Math.abs(draftY[k].x - me.x) < 1 && Math.abs(draftY[k].y - me.y) < 1){
-                draftY[k] = { x:start.x, y:start.y };
-              }
-            }
-            drawPos();
-          }
-          mv(ev);
-          b.onpointermove = mv; b.onpointerup = up; b.onpointercancel = up;
-        };
-        cv.appendChild(b);
-      })(n);
+    var rh = 100 * (0.95 / G.cols) / G.H;
+    function slotAt(x, y){
+      var c = Math.max(0, Math.min(G.cols - 1, Math.floor(x / (100 / G.cols))));
+      var r = Math.max(0, Math.min(G.rows - 1, Math.floor(y / rh)));
+      return Math.min(draftT - 1, r * G.cols + c);
     }
+    live.forEach(function(n, i){
+      var pp = defPos(i + 1, draftT);
+      var b = el('div', null, '');
+      if(draftL[String(n)]){ var lx = el('div','lb only', draftL[String(n)]); lx.style.cssText = 'width:100%;height:100%;pointer-events:none'; applyLS(lx, draftS[String(n)]); b.appendChild(lx); } else b.textContent = String(n);
+      var base = 'position:absolute;width:' + G.w + '%;aspect-ratio:1/0.85;display:flex;align-items:center;justify-content:center;border-radius:12px;border:2px solid ' + (draftY[String(n)] ? '#3ecf6e' : '#34343c') + ';background:#23232a;color:#f2f2f4;font-weight:800;font-size:' + (G.cols >= 5 ? 18 : 24) + 'px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;';
+      b.style.cssText = base + 'left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);transition:left .18s ease,top .18s ease';
+      chips[n] = b;
+      b.onpointerdown = function(ev){
+        ev.preventDefault();
+        try{ b.setPointerCapture(ev.pointerId); }catch(e){}
+        b.style.transition = 'none'; b.style.zIndex = '5';
+        b.style.transform = 'translate(-50%,-50%) scale(1.1)'; b.style.boxShadow = '0 8px 22px rgba(0,0,0,.55)'; b.style.borderColor = '#3ecf6e';
+        function mv(e2){
+          var r = cv.getBoundingClientRect();
+          if(!r.width || !r.height) return;
+          var x = Math.max(0, Math.min(100, (e2.clientX - r.left) / r.width * 100));
+          var y = Math.max(0, Math.min(100, (e2.clientY - r.top) / r.height * 100));
+          b.style.left = x + '%'; b.style.top = y + '%';          // 손가락을 따라다님
+          var to = slotAt(x, y), cur = live.indexOf(n);
+          if(to !== cur){                                          // 자리가 바뀌면 나머지가 옆으로 밀려남
+            live.splice(cur, 1); live.splice(to, 0, n);
+            live.forEach(function(m, k){
+              if(m === n) return;
+              var q2 = defPos(k + 1, draftT);
+              chips[m].style.left = q2.x + '%'; chips[m].style.top = q2.y + '%';
+            });
+          }
+        }
+        function up(){
+          b.onpointermove = null; b.onpointerup = null; b.onpointercancel = null;
+          draftO = live.slice(); orderToLayout();
+          drawPos();
+        }
+        mv(ev);
+        b.onpointermove = mv; b.onpointerup = up; b.onpointercancel = up;
+      };
+      cv.appendChild(b);
+    });
     fitLabels(cv);
   }
   drawPos();
