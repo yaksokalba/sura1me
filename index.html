@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>테이블 호출</title>
+<title>Hey Bell</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;background:#17171a;color:#f2f2f4;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
@@ -73,7 +73,7 @@
 </head>
 <body>
 <header>
-  <h1 id="title">테이블 호출</h1>
+  <h1 id="title">Hey Bell</h1>
   <span class="dot" id="dot" title="연결 상태"></span>
   <button class="gear" id="admin" hidden>관리</button>
   <button class="gear" id="gear" hidden>설정</button>
@@ -181,11 +181,55 @@ function connect(){
   if(!sb) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   if(channel){ try{ sb.removeChannel(channel); }catch(e){} channel = null; }
   setStatus(false);
-  channel = sb.channel('call:' + code, { config:{ broadcast:{ self:true } } });
+  channel = sb.channel('call:' + code, { config:{ broadcast:{ self:true }, presence:{ key:myCid } } });
   channel.on('broadcast', { event:'call' }, function(m){ onCall(m.payload || {}); });
   channel.on('broadcast', { event:'ack' },  function(m){ onAck(m.payload || {}); });
   channel.on('broadcast', { event:'config' }, function(){ fetchConfig(); });
-  channel.subscribe(function(status){ setStatus(status === 'SUBSCRIBED'); });
+  channel.on('presence', { event:'sync' }, readPresence);
+  channel.subscribe(function(status){ setStatus(status === 'SUBSCRIBED'); if(status === 'SUBSCRIBED') trackStaff(); });
+}
+/* ===== 입장한 직원 목록 (카운터에 이름이 뜸) ===== */
+var staffList = {};   // 직원 폰 고유번호 -> 이름
+var target = '';      // 호출 대상: '' = 전체, 아니면 직원 폰 고유번호
+function trackStaff(){
+  if(mode !== 'staff' || !staffStarted || !channel) return;
+  try{ channel.track({ cid:myCid, name:(myName || '직원').slice(0, 12), role:'staff' }); }catch(e){}
+}
+function readPresence(){
+  var st = {};
+  try{ st = channel.presenceState() || {}; }catch(e){}
+  var list = {};
+  Object.keys(st).forEach(function(k){
+    (st[k] || []).forEach(function(m){
+      if(m && m.role === 'staff' && m.cid) list[m.cid] = String(m.name || '직원').slice(0, 12);
+    });
+  });
+  staffList = list;
+  if(target && !staffList[target]) target = '';
+  drawTargets();
+}
+function drawTargets(){
+  var box = $('targets');
+  if(!box) return;
+  box.innerHTML = '';
+  var all = el('button', 'chip' + (target ? '' : ' sel'), '전체');
+  all.onclick = function(){ target = ''; drawTargets(); };
+  box.appendChild(all);
+  var ids = Object.keys(staffList).sort(function(a, b){ return staffList[a] < staffList[b] ? -1 : 1; });
+  var seenName = {};
+  ids.forEach(function(id){
+    var nm = staffList[id];
+    seenName[nm] = (seenName[nm] || 0) + 1;
+    var label = seenName[nm] > 1 ? nm + ' ' + seenName[nm] : nm;
+    var c = el('button', 'chip' + (target === id ? ' sel' : ''), label);
+    c.onclick = function(){ target = id; drawTargets(); };
+    box.appendChild(c);
+  });
+  if(!ids.length){
+    var h = el('span', 'hint', '직원이 이름을 적고 입장하면 여기에 나타납니다');
+    h.style.cssText = 'align-self:center;font-size:12px';
+    box.appendChild(h);
+  }
 }
 function send(event, payload){
   if(!channel) return Promise.resolve('error');
@@ -297,7 +341,7 @@ function setupPush(permPromise){
     }).then(function(sub){
       return fetch(FUNCTION_URL, {
         method:'POST', headers:{ 'Content-Type':'application/json' },
-        body: JSON.stringify({ action:'subscribe', code:code, name:myName, subscription:sub.toJSON() })
+        body: JSON.stringify({ action:'subscribe', code:code, name:(myName || '직원'), subscription:sub.toJSON() })
       }).then(function(r){ pushState = r.ok ? 'on' : (r.status === 403 ? 'badcode' : 'error'); });
     });
   }).catch(function(){ pushState = 'error'; });
@@ -333,11 +377,13 @@ function onCall(p){
   var table = parseInt(p.table, 10);
   if(!(table >= 1 && table <= 99)) return;
   if(mode !== 'staff') return;          // 호출은 직원 폰만 처리
+  var toId = (typeof p.to === 'string') ? p.to : '';
+  if(toId && toId !== myCid) return;    // 다른 직원에게 지정된 호출은 듣지 않음
   if(seen[p.id]) return; seen[p.id] = 1;
   var text = (typeof p.text === 'string' && p.text) ? p.text.slice(0, 20) : CALL_TEXT;
   var unit = cleanUnit(p.unit) || UNIT0;
   var say = (typeof p.say === 'string' && p.say.trim()) ? p.say.trim().slice(0, LABEL_MAX + 12) : '';
-  calls.unshift({ id:p.id, table:table, text:text, unit:unit, say:say, custom:!!p.custom, ts:p.ts || Date.now(), by:'' });
+  calls.unshift({ id:p.id, table:table, text:text, unit:unit, say:say, custom:!!p.custom, mine:!!toId, ts:p.ts || Date.now(), by:'' });
   if(calls.length > 30) calls.length = 30;
   announce(table, text, unit, say);
   renderStaff();
@@ -741,7 +787,7 @@ function errText(r){
 }
 function topHide(){
   $('gear').hidden = true; $('admin').hidden = true;
-  $('title').textContent = '테이블 호출';
+  $('title').textContent = 'Hey Bell';
 }
 function viewReset(){
   onMain = false; listShown = false;
@@ -1078,7 +1124,7 @@ function renderClaim(state){
 function renderSetup(){
   onMain = false; listShown = false;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
-  $('title').textContent = '테이블 호출';
+  $('title').textContent = 'Hey Bell';
   $('gear').hidden = true;
   $('admin').hidden = true;
   var s = el('div','screen');
@@ -1109,6 +1155,7 @@ function renderCounter(){
   var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + JSON.stringify(cfg.labels || {}) + '|' + JSON.stringify(cfg.lstyle || {}) + '|' + JSON.stringify(cfg.layout || {});
   if(!$('grid') || main.getAttribute('data-sig') !== sig){
     main.innerHTML = ''; main.setAttribute('data-sig', sig);
+    var tg = el('div','chips'); tg.id = 'targets'; main.appendChild(tg);
     if(cfg.phrases.length > 1){
       var chips = el('div','chips');
       cfg.phrases.forEach(function(ph, idx){
@@ -1151,6 +1198,7 @@ function renderCounter(){
       })(n);
     }
     fitLabels(grid);
+    drawTargets();
   }
   var now = Date.now();
   for(var i=1; i<=cfg.tables; i++){
@@ -1171,10 +1219,14 @@ function pressTable(n){
   var label = (cfg.labels && cfg.labels[String(n)]) || '';
   var text = label || cfg.phrases[curPhrase] || CALL_TEXT;
   var say = label || (n + '번 ' + cfg.unit + ' ' + text);
-  var payload = { id:id, table:n, text:text, unit:cfg.unit, say:say, custom:!!label, ts:Date.now() };
+  var toCid = (target && staffList[target]) ? target : '';
+  var toName = toCid ? staffList[toCid] : '';
+  if(toName) say = toName + '님 ' + say;
+  var payload = { id:id, table:n, text:text, unit:cfg.unit, say:say, custom:!!label, to:toCid, toName:toName, ts:Date.now() };
+  if(toCid){ target = ''; drawTargets(); }   // 지정 호출은 한 번 보내면 다시 전체로 돌아옴
   var pushReq = fetch(FUNCTION_URL, {
     method:'POST', headers:{ 'Content-Type':'application/json' },
-    body: JSON.stringify({ action:'call', code:code, table:n, id:id, text:text })
+    body: JSON.stringify({ action:'call', code:code, table:n, id:id, text:text, toName:toName })
   }).then(function(r){ return r.status; }).catch(function(){ return 0; });
   Promise.all([send('call', payload), pushReq]).then(function(r){
     var live = r[0] === 'ok', status = r[1];
@@ -1204,13 +1256,13 @@ function renderStaff(){
   if(!staffStarted){
     main.innerHTML = '';
     var s = el('div','screen');
-    s.appendChild(el('label', null, '내 이름 (선택 – 누가 가는지 카운터에 표시됩니다)'));
+    s.appendChild(el('label', null, '내 이름 (카운터에 표시되고, 나를 지정해서 부를 수 있습니다)'));
     var ni = el('input'); ni.type = 'text'; ni.value = myName; ni.placeholder = '예: 이모'; ni.maxLength = 12;
     s.appendChild(ni);
     var b = el('button','big','시작 (소리 켜기)');
     b.onclick = function(){
       myName = ni.value.trim(); store.set('name', myName);
-      staffStarted = true; unlockAudio(); requestWake();
+      staffStarted = true; unlockAudio(); requestWake(); trackStaff();
       // 알림 권한은 클릭 즉시 요청 (아이폰 필수)
       var perm = null;
       try{
@@ -1234,6 +1286,7 @@ function renderStaff(){
   main.innerHTML = '';
   var wrap = el('div','screen');
   wrap.appendChild(el('p','hint', connected ? '대기 중 – 호출이 오면 알려드립니다' : '연결 중… (빨간 불이면 인터넷 확인)'));
+  wrap.appendChild(el('p','hint', '카운터에 "' + (myName || '직원') + '"(으)로 표시됩니다'));
   wrap.appendChild(el('p','hint', pushStatusText()));
   if(!calls.length){
     wrap.appendChild(el('div','empty','아직 호출이 없습니다'));
@@ -1241,7 +1294,7 @@ function renderStaff(){
   calls.forEach(function(c){
     var it = el('div','item' + (c.by ? ' taken' : ' new'));
     it.appendChild(el('div','t', sayOf(c.table, c.text, c.unit, c.say)));
-    it.appendChild(el('div','s', hhmm(c.ts) + (c.by ? ' · ' + c.by + ' 처리중' : '')));
+    it.appendChild(el('div','s', (c.mine ? '나에게 지정 · ' : '') + hhmm(c.ts) + (c.by ? ' · ' + c.by + ' 처리중' : '')));
     var row = el('div','row');
     var again = el('button', null, '다시 듣기');
     again.onclick = function(){ announce(c.table, c.text, c.unit, c.say); };
