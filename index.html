@@ -39,6 +39,15 @@
   .tbl:active{transform:scale(.97)}
   .tbl.calling{background:#c0392b;border-color:#ff7a6b;animation:blink 1s infinite}
   .tbl.taken{background:#1e7f4c;border-color:#3ecf6e}
+  .tbl{position:relative}
+  .tbl .who{display:none;position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;background:#1e7f4c;border-radius:14px;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;padding:2px 4px;overflow:hidden;pointer-events:none}
+  .tbl.taken .who{display:flex}
+  .who .wn{font-size:11px;font-weight:600;color:#d6f5e2}
+  .who .wm{font-size:22px;font-weight:800;color:#fff;max-width:100%;overflow:hidden;white-space:nowrap}
+  .who .wm.l{font-size:16px}.who .wm.xl{font-size:13px}
+  .who .ws{font-size:11px;font-weight:600;color:#d6f5e2}
+  #tkbar{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 8px);z-index:60;background:#3ecf6e;color:#0b2a17;border-radius:12px;padding:12px 14px;font-size:17px;font-weight:800;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.4);transform:translateY(-140%);transition:transform .25s;pointer-events:none}
+  #tkbar.on{transform:translateY(0)}
   @keyframes blink{50%{opacity:.7}}
   .item{background:#23232a;border:1px solid #34343c;border-radius:14px;padding:14px;margin-bottom:10px}
   .item.new{border-color:#ff7a6b}
@@ -81,6 +90,7 @@
 </header>
 <main id="main"></main>
 <div id="toast"></div>
+<div id="tkbar"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -95,7 +105,7 @@ var VAPID_PUBLIC = 'BOFG9J-LrwodmvhMz6Ixv0ZA9_Bs817KIs1-HPofqWEz_7gPkpepOmeCFMHe
 var TABLE_COUNT = 18;          // 서버 설정을 받기 전 임시값 (실제 값은 가게 설정에서 옴)
 var CALL_TEXT = '치워주세요';   // 문구가 없을 때 기본값: "N번 테이블 치워주세요"
 var FLASH_MS = 1500;   // 누른 버튼이 빨갛게 켜져 있는 시간
-var TAKEN_MS = 5000;   // 직원이 가는 중이라는 초록 표시 유지 시간
+var TAKEN_MS = 10000;   // 직원이 가는 중이라는 초록 표시 유지 시간
 
 /* ===== 유틸 ===== */
 function $(id){ return document.getElementById(id); }
@@ -275,6 +285,17 @@ function unlockAudio(){
     if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   }catch(e){}
 }
+var tkTimer = 0;
+function showTaken(by, p){
+  var bar = $('tkbar'); if(!bar) return;
+  var tb = parseInt(p.table, 10) || 0;
+  var lb = (tb && cfg.labels && cfg.labels[String(tb)]) || '';
+  var what = lb ? lb : (tb ? tb + '번 ' + (cfg.unit || '') : '');
+  bar.textContent = by + ' 님이 ' + (what ? what.trim() + ' ' : '') + '갑니다';
+  bar.className = 'on';
+  clearTimeout(tkTimer);
+  tkTimer = setTimeout(function(){ bar.className = ''; }, TAKEN_MS);
+}
 function okTone(){
   if(!audioCtx) return;
   try{
@@ -432,6 +453,7 @@ function onAck(p){
     for(var k in tableState){ if(tableState[k].id === p.id){ tableState[k].by = by; tableState[k].ts = Date.now(); } }
     renderCounter();
     setTimeout(function(){ renderCounter(); }, TAKEN_MS + 100);
+    showTaken(by, p);
     okTone();   // 직원이 간다는 신호: 올라가는 두 음 + 진동
     try{ if(navigator.vibrate) navigator.vibrate([120, 80, 120]); }catch(e){}
   }
@@ -1241,6 +1263,7 @@ function renderCounter(){
           b.appendChild(el('span', null, String(n)));
           if(hasLb) b.appendChild(el('div','lb none', cfg.phrases[curPhrase]));
         }
+        var who = el('div','who'); who.appendChild(el('span','wn','')); who.appendChild(el('span','wm','')); who.appendChild(el('span','ws','출발')); b.appendChild(who);
         b.appendChild(el('small', null, ''));
         b.title = (cfg.labels && cfg.labels[String(n)]) || '';
         if(hasLy){
@@ -1261,6 +1284,15 @@ function renderCounter(){
     var b = $('tb' + i);
     b.className = 'tbl' + (b.className.indexOf('haslb') >= 0 ? ' haslb' : '') + (st ? (st.by ? ' taken' : ' calling') : '');
     b.lastChild.textContent = st ? (st.by ? st.by + ' 출발' : '호출중') : '';
+    var wh = b.querySelector('.who');
+    if(wh){
+      if(st && st.by){
+        var lb0 = (cfg.labels && cfg.labels[String(i)]) || '';
+        wh.firstChild.textContent = lb0 ? lb0 : (i + '번');
+        var wm = wh.childNodes[1]; wm.textContent = st.by;
+        wm.className = 'wm' + (st.by.length > 7 ? ' xl' : st.by.length > 4 ? ' l' : '');
+      }
+    }
   }
 }
 function pressTable(n){
