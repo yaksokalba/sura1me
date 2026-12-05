@@ -295,7 +295,7 @@ function speak(text){
   try{
     var u = new SpeechSynthesisUtterance(text);
     u.lang = 'ko-KR'; if(koVoice) u.voice = koVoice;
-    u.rate = 1; u.volume = 1;
+    u.rate = 0.85; u.volume = 1;
     speechSynthesis.speak(u);
   }catch(e){}
 }
