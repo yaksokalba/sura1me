@@ -275,6 +275,21 @@ function unlockAudio(){
     if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   }catch(e){}
 }
+function okTone(){
+  if(!audioCtx) return;
+  try{
+    var t0 = audioCtx.currentTime;
+    [660, 880].forEach(function(f, i){
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + i*0.16);
+      g.gain.exponentialRampToValueAtTime(0.4, t0 + i*0.16 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i*0.16 + 0.15);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0 + i*0.16); o.stop(t0 + i*0.16 + 0.17);
+    });
+  }catch(e){}
+}
 function chime(){
   if(!audioCtx) return;
   try{
@@ -417,6 +432,8 @@ function onAck(p){
     for(var k in tableState){ if(tableState[k].id === p.id){ tableState[k].by = by; tableState[k].ts = Date.now(); } }
     renderCounter();
     setTimeout(function(){ renderCounter(); }, TAKEN_MS + 100);
+    okTone();   // 직원이 간다는 신호: 올라가는 두 음 + 진동
+    try{ if(navigator.vibrate) navigator.vibrate([120, 80, 120]); }catch(e){}
   }
 }
 
@@ -1247,6 +1264,7 @@ function renderCounter(){
   }
 }
 function pressTable(n){
+  unlockAudio();   // 카운터에서도 소리가 나도록 터치할 때 오디오를 깨워둠
   var id = uid();
   tableState[n] = { id:id, ts:Date.now(), by:'' };
   renderCounter();
