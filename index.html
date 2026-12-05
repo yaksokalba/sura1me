@@ -35,6 +35,7 @@
   .tbl .lb.none{opacity:.35;font-weight:600}
   .tbl .lb.only,.lb.only{min-height:0;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;font-weight:800;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere;opacity:1;-webkit-line-clamp:unset;box-sizing:border-box}
   .tbl{min-width:0}
+  .chip .gd{display:inline-block;width:9px;height:9px;border-radius:50%;background:#34d27b;box-shadow:0 0 6px #34d27b;margin-right:6px;vertical-align:middle}
   .tbl:active{transform:scale(.97)}
   .tbl.calling{background:#c0392b;border-color:#ff7a6b;animation:blink 1s infinite}
   .tbl.taken{background:#1e7f4c;border-color:#3ecf6e}
@@ -222,6 +223,8 @@ function drawTargets(){
     seenName[nm] = (seenName[nm] || 0) + 1;
     var label = seenName[nm] > 1 ? nm + ' ' + seenName[nm] : nm;
     var c = el('button', 'chip' + (target === id ? ' sel' : ''), label);
+    var gd = el('span', 'gd'); gd.setAttribute('aria-label', '접속 중');
+    c.insertBefore(gd, c.firstChild);
     c.onclick = function(){ target = id; drawTargets(); };
     box.appendChild(c);
   });
