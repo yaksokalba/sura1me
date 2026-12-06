@@ -543,7 +543,7 @@ function applyConfig(c){
     for(var sk in c.lstyle){
       var sn = parseInt(sk, 10), sv = c.lstyle[sk];
       if(sn >= 1 && sn <= t && sv && typeof sv === 'object'){
-        ls[String(sn)] = { h:('lcr'.indexOf(sv.h) >= 0 && sv.h) ? sv.h : 'c', v:('tmb'.indexOf(sv.v) >= 0 && sv.v) ? sv.v : 'm', s:(typeof sv.s === 'number' && sv.s > 0) ? Math.max(8, Math.min(48, Math.round(sv.s))) : 0 };
+        ls[String(sn)] = { h:('lcr'.indexOf(sv.h) >= 0 && sv.h) ? sv.h : 'c', v:('tmb'.indexOf(sv.v) >= 0 && sv.v) ? sv.v : 'm', s:(typeof sv.s === 'number' && sv.s > 0) ? Math.max(8, Math.min(48, Math.round(sv.s))) : 0, m:(sv.m === 1 || sv.m === true) ? 1 : 0 };
       }
     }
   }
@@ -589,7 +589,7 @@ function openAdmin(){
   inAdmin = true; onMain = true;
   var draftT = cfg.tables, draftP = cfg.phrases.slice(), draftL = {}, draftY = {}, draftS = {};
   for(var lk in (cfg.labels || {})) draftL[lk] = cfg.labels[lk];
-  for(var lsk in (cfg.lstyle || {})) draftS[lsk] = { h:cfg.lstyle[lsk].h, v:cfg.lstyle[lsk].v, s:cfg.lstyle[lsk].s };
+  for(var lsk in (cfg.lstyle || {})) draftS[lsk] = { h:cfg.lstyle[lsk].h, v:cfg.lstyle[lsk].v, s:cfg.lstyle[lsk].s, m:cfg.lstyle[lsk].m ? 1 : 0 };
   for(var yk in (cfg.layout || {})) draftY[yk] = { x:cfg.layout[yk].x, y:cfg.layout[yk].y };
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
@@ -651,7 +651,7 @@ function openAdmin(){
       editBox.appendChild(li);
       if(draftL[String(selNum)]){
         var key = String(selNum);
-        var st = draftS[key] || (draftS[key] = { h:'c', v:'m', s:0 });
+        var st = draftS[key] || (draftS[key] = { h:'c', v:'m', s:0, m:0 });
         var seg = function(title, opts, cur, onPick){
           var row = el('div'); row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:8px 0';
           var t = el('span', null, title); t.style.cssText = 'width:44px;font-size:13px;color:#9a9aa6'; row.appendChild(t);
@@ -663,6 +663,21 @@ function openAdmin(){
           });
           return row;
         };
+        var curUnit = function(){ return (typeof ui !== 'undefined' && ui && ui.value && cleanUnit(ui.value)) || cfg.unit; };
+        var mixRow = el('div'); mixRow.style.cssText = 'margin:10px 0 4px';
+        var mixBtn = el('button', null, ''); mixBtn.type = 'button';
+        var mixHint = el('p', 'hint', ''); mixHint.style.cssText = 'margin:6px 0 0;text-align:left';
+        var paintMix = function(){
+          mixBtn.textContent = (st.m ? '✓ ' : '') + '카운터에서 고른 문구와 함께 읽기';
+          mixBtn.style.cssText = 'width:100%;padding:11px 0;border-radius:10px;border:1px solid ' + (st.m ? '#f5a623' : '#34343c') + ';font-size:14px;font-weight:700;color:' + (st.m ? '#1b1b1f' : '#f2f2f4') + ';background:' + (st.m ? '#f5a623' : '#23232a');
+          mixHint.textContent = st.m
+            ? '예: "' + mixName(draftL[key], curUnit()) + ' ' + (draftP[0] || '청소하세요') + '" – 번호 이름(' + curUnit() + ')과 카운터에서 고른 문구가 뒤에 붙습니다.'
+            : '꺼져 있으면 이 문구만 단독으로 읽습니다.';
+        };
+        mixBtn.onclick = function(){ st.m = st.m ? 0 : 1; paintMix(); };
+        paintMix();
+        mixRow.appendChild(mixBtn); mixRow.appendChild(mixHint);
+        editBox.appendChild(mixRow);
         editBox.appendChild(seg('가로', [['l','왼쪽'],['c','가운데'],['r','오른쪽']], st.h, function(x){ st.h = x; }));
         editBox.appendChild(seg('세로', [['t','위'],['m','가운데'],['b','아래']], st.v, function(x){ st.v = x; }));
         var srow = el('div'); srow.style.cssText = 'display:flex;align-items:center;gap:8px;margin:8px 0';
@@ -1300,6 +1315,10 @@ function renderCounter(){
     }
   }
 }
+function mixName(label, unit){   // "101" + "동" = "101동", "5" + "테이블" = "5 테이블" (서버와 같은 규칙)
+  if(!unit || label.slice(-unit.length) === unit) return label;
+  return label + (unit.length <= 1 ? '' : ' ') + unit;
+}
 function pressTable(n){
   unlockAudio();   // 카운터에서도 소리가 나도록 터치할 때 오디오를 깨워둠
   var id = uid();
@@ -1309,12 +1328,15 @@ function pressTable(n){
   try{ if(navigator.vibrate) navigator.vibrate(30); }catch(e){}
   // 두 길로 동시에 보냄: ① 실시간(앱 켜진 폰 즉시) ② 알림 서버(꺼진 폰까지)
   var label = (cfg.labels && cfg.labels[String(n)]) || '';
-  var text = label || cfg.phrases[curPhrase] || CALL_TEXT;
-  var say = label || (n + '번 ' + cfg.unit + ' ' + text);
+  var lsty = (cfg.lstyle && cfg.lstyle[String(n)]) || {};
+  var mix = !!label && lsty.m === 1;          // 고유 문구 + 선택한 문구를 합쳐서 읽는 번호
+  var solo = !!label && !mix;                 // 고유 문구만 단독으로 읽는 번호
+  var text = solo ? label : (cfg.phrases[curPhrase] || CALL_TEXT);
+  var say = solo ? label : (mix ? (mixName(label, cfg.unit) + ' ' + text) : (n + '번 ' + cfg.unit + ' ' + text));
   var toCid = (target && staffList[target]) ? target : '';
   var toName = toCid ? staffList[toCid] : '';
   if(toName) say = toName + '님 ' + say;
-  var payload = { id:id, table:n, text:text, unit:cfg.unit, say:say, custom:!!label, to:toCid, toName:toName, ts:Date.now() };
+  var payload = { id:id, table:n, text:text, unit:cfg.unit, say:say, custom:solo, to:toCid, toName:toName, ts:Date.now() };
   if(toCid){ target = ''; drawTargets(); }   // 지정 호출은 한 번 보내면 다시 전체로 돌아옴
   var pushReq = fetch(FUNCTION_URL, {
     method:'POST', headers:{ 'Content-Type':'application/json' },
