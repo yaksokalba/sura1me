@@ -28,9 +28,9 @@
   .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:520px;margin:0 auto}
   .tbl{aspect-ratio:1/0.82;border-radius:16px;border:2px solid #34343c;background:#23232a;color:#f2f2f4;font-size:34px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
   .tbl small{font-size:12px;font-weight:600;margin-top:4px;min-height:14px}
-  .tbl.haslb{position:relative;overflow:hidden;min-height:0;padding:6px 5px 20px}
+  .tbl.haslb{position:relative;overflow:hidden;min-height:0;padding:6px 5px}
   .tbl.haslb small{position:absolute;left:0;right:0;bottom:3px;margin:0;min-height:0}
-  .tbl .lb.only{position:absolute;left:6px;right:6px;top:6px;bottom:22px}
+  .tbl .lb.only{position:absolute;left:6px;right:6px;top:12px;bottom:12px}
   .tbl .lb{font-size:11px;font-weight:700;line-height:1.25;margin-top:2px;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all;overflow-wrap:anywhere;text-align:center}
   .tbl .lb.none{opacity:.35;font-weight:600}
   .tbl .lb.only,.lb.only{min-height:0;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;font-weight:800;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere;opacity:1;-webkit-line-clamp:unset;box-sizing:border-box}
@@ -484,10 +484,9 @@ var LABEL_MAX = 40;   // 번호별 고유 문구 최대 글자 수
 /* 문구 모양: 가로(l/c/r)·세로(t/m/b) 정렬, 글자 크기(s: 0=자동 최대, 8~48 = 최대 크기의 s/48) */
 function applyLS(node, st){
   st = st || {};
-  var h = st.h || 'c', v = st.v || 'm';
-  node.style.justifyContent = h === 'l' ? 'flex-start' : (h === 'r' ? 'flex-end' : 'center');
-  node.style.alignItems = v === 't' ? 'flex-start' : (v === 'b' ? 'flex-end' : 'center');
-  node.style.textAlign = h === 'l' ? 'left' : (h === 'r' ? 'right' : 'center');
+  node.style.justifyContent = 'center';      // 가로·세로 항상 가운데 (정렬 설정 없음)
+  node.style.alignItems = 'center';
+  node.style.textAlign = 'center';
   node.setAttribute('data-s', String(st.s || 0));
 }
 function fitLabels(root){
@@ -598,7 +597,7 @@ function openAdmin(){
   inAdmin = true; onMain = true;
   var draftT = cfg.tables, draftP = cfg.phrases.slice(), draftL = {}, draftY = {}, draftS = {};
   for(var lk in (cfg.labels || {})) draftL[lk] = cfg.labels[lk];
-  for(var lsk in (cfg.lstyle || {})) draftS[lsk] = { h:cfg.lstyle[lsk].h, v:cfg.lstyle[lsk].v, s:cfg.lstyle[lsk].s, m:0 };
+  for(var lsk in (cfg.lstyle || {})) draftS[lsk] = { h:'c', v:'m', s:cfg.lstyle[lsk].s, m:0 };
   for(var yk in (cfg.layout || {})) draftY[yk] = { x:cfg.layout[yk].x, y:cfg.layout[yk].y };
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
@@ -691,8 +690,6 @@ function openAdmin(){
           mixHint.style.cssText = 'margin:8px 0 4px;text-align:left';
           editBox.appendChild(mixHint);
         }
-        editBox.appendChild(seg('가로', [['l','왼쪽'],['c','가운데'],['r','오른쪽']], st.h, function(x){ st.h = x; }));
-        editBox.appendChild(seg('세로', [['t','위'],['m','가운데'],['b','아래']], st.v, function(x){ st.v = x; }));
         var srow = el('div'); srow.style.cssText = 'display:flex;align-items:center;gap:8px;margin:8px 0';
         var stt = el('span', null, '크기'); stt.style.cssText = 'width:44px;font-size:13px;color:#9a9aa6'; srow.appendChild(stt);
         var rg = el('input'); rg.type = 'range'; rg.min = '8'; rg.max = '48'; rg.step = '2'; rg.value = String(st.s || 48); rg.style.cssText = 'flex:1;padding:0;height:28px';
