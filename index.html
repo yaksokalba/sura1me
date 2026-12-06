@@ -846,7 +846,27 @@ function openAdmin(){
     list.innerHTML = '';
     draftP.forEach(function(ph, idx){
       var r = el('div','prow');
-      r.appendChild(el('div','pt', ph));
+      var pt = el('div','pt', ph + '  ✎'); pt.style.cursor = 'pointer';
+      pt.onclick = function(){                    // 문구를 누르면 그 자리에서 바로 고침
+        var inp = el('input'); inp.type = 'text'; inp.value = ph; inp.maxLength = 20; inp.autocomplete = 'off';
+        inp.style.cssText = 'flex:1;min-width:0;margin:0';
+        var done = false;
+        function commit(){
+          if(done) return; done = true;
+          var t = inp.value.trim();
+          if(!t || t === ph){ drawList(); return; }
+          if(draftP.indexOf(t) >= 0){ toast('이미 있는 문구입니다'); drawList(); return; }
+          draftP[idx] = t; drawList();
+        }
+        inp.onblur = commit;
+        inp.onkeydown = function(e){
+          if(e.key === 'Enter'){ e.preventDefault(); commit(); }
+          else if(e.key === 'Escape'){ done = true; drawList(); }
+        };
+        r.replaceChild(inp, pt);
+        inp.focus(); inp.select();
+      };
+      r.appendChild(pt);
       var d = el('button', null, '✕');
       d.onclick = function(){
         if(draftP.length <= 1){ toast('문구는 최소 1개가 필요합니다'); return; }
