@@ -64,6 +64,15 @@
   #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000c;padding:12px 18px;border-radius:12px;font-size:15px;display:none;max-width:90%}
   .empty{text-align:center;color:#6f6f78;margin-top:40px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:520px;margin:0 auto 12px}
+  .chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .qtybox{max-width:520px;margin:10px auto 0;padding:12px;border:1px solid #34343c;border-radius:14px;background:#1c1c22;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}
+  .qtybox .qb{width:48px;height:48px;border-radius:12px;border:0;background:#2e2e36;color:#f2f2f4;font-size:26px;font-weight:700}
+  .qtybox .qn{min-width:44px;text-align:center;font-size:28px;font-weight:800;color:#f5a623}
+  .qtybox .ok{padding:0 20px;height:48px;border-radius:12px;border:0;background:#f5a623;color:#1b1b1f;font-weight:800;font-size:16px}
+  .qtybox .cx{padding:0 16px;height:48px;border-radius:12px;border:0;background:#2e2e36;color:#c9c9d0;font-weight:700;font-size:15px}
+  .qtybox .qs{flex-basis:100%;text-align:center;font-size:14px;color:#c9c9d0}
+  .qtyon{max-width:520px;margin:8px auto 0;padding:9px 12px;border-radius:12px;background:#2a2217;border:1px solid #6b4a14;color:#ffd48a;font-size:14px;font-weight:600;text-align:center}
+  .qtyon button{margin-left:10px;padding:4px 10px;border-radius:8px;border:0;background:#3a3020;color:#ffd48a;font-weight:700}
   .cap{max-width:520px;margin:0 auto 6px;text-align:center;font-size:12px;font-weight:600;color:#9a9aa3}
   .sep{max-width:520px;margin:6px auto 10px;border-top:1px solid #2c2c32}
   .chip{padding:10px 16px;border-radius:999px;border:2px solid #3a3a42;background:#23232a;color:#f2f2f4;font-size:16px;font-weight:700}
@@ -671,7 +680,7 @@ function openAdmin(){
           mixBtn.textContent = (st.m ? '✓ ' : '') + '카운터에서 고른 문구와 함께 읽기';
           mixBtn.style.cssText = 'width:100%;padding:11px 0;border-radius:10px;border:1px solid ' + (st.m ? '#f5a623' : '#34343c') + ';font-size:14px;font-weight:700;color:' + (st.m ? '#1b1b1f' : '#f2f2f4') + ';background:' + (st.m ? '#f5a623' : '#23232a');
           mixHint.textContent = st.m
-            ? '예: "' + mixName(draftL[key], curUnit()) + ' ' + (draftP[0] || '청소하세요') + '" – 번호 이름(' + curUnit() + ')과 카운터에서 고른 문구가 뒤에 붙습니다.'
+            ? '예: "' + mixName(draftL[key], curUnit()) + ' ' + applyQty(draftP[0] || '청소하세요', 0) + '" – 번호 이름(' + curUnit() + ')과 카운터에서 고른 문구가 뒤에 붙습니다.'
             : '꺼져 있으면 이 문구만 단독으로 읽습니다.';
         };
         mixBtn.onclick = function(){ st.m = st.m ? 0 : 1; paintMix(); };
@@ -839,7 +848,7 @@ function openAdmin(){
   drawPos();
   setTimeout(function(){ fitLabels(cvBox); }, 0);
 
-  p.appendChild(el('label', null, '기본 문구 (고유 문구가 없는 번호용 – "N번 ' + cfg.unit + ' ○○"로 읽어줍니다)'));
+  p.appendChild(el('label', null, '기본 문구 (고유 문구가 없는 번호용 – "N번 ' + cfg.unit + ' ○○"로 읽어줍니다. 수량이 들어갈 자리에 {수량}을 적으면 카운터에서 문구를 길게 눌러 개수를 정할 수 있어요. 예: 수건 {수량}개 가져다 주세요)'));
   var list = el('div');
   p.appendChild(list);
   function drawList(){
@@ -879,7 +888,7 @@ function openAdmin(){
   drawList();
 
   var addRow = el('div','addrow');
-  var ai = el('input'); ai.type = 'text'; ai.placeholder = '새 문구 (예: 물 주세요)'; ai.maxLength = 20;
+  var ai = el('input'); ai.type = 'text'; ai.placeholder = '새 문구 (예: 수건 {수량}개 가져다 주세요)'; ai.maxLength = 20;
   var ab = el('button', null, '추가');
   ab.onclick = function(){
     var t = ai.value.trim();
@@ -1313,7 +1322,7 @@ function renderSetup(){
 function renderCounter(){
   if(inAdmin || !onMain) return;
   var main = $('main');
-  var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + JSON.stringify(cfg.labels || {}) + '|' + JSON.stringify(cfg.lstyle || {}) + '|' + JSON.stringify(cfg.layout || {});
+  var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + armedQty + qtyOpen + qtyDraft + '|' + JSON.stringify(cfg.labels || {}) + '|' + JSON.stringify(cfg.lstyle || {}) + '|' + JSON.stringify(cfg.layout || {});
   if(!$('grid') || main.getAttribute('data-sig') !== sig){
     main.innerHTML = ''; main.setAttribute('data-sig', sig);
     main.appendChild(el('p','cap','누구에게'));
@@ -1323,16 +1332,45 @@ function renderCounter(){
       main.appendChild(el('p','cap','무엇을'));
       var chips = el('div','chips');
       cfg.phrases.forEach(function(ph, idx){
-        var c = el('button','chip' + (idx === curPhrase ? ' sel' : ''), ph);
-        c.onclick = function(){ curPhrase = idx; renderCounter(); };
+        var c = el('button','chip' + (idx === curPhrase ? ' sel' : ''), phShow(ph));
+        var lpT = 0;
+        c.onpointerdown = function(){
+          clearTimeout(lpT); lpFired = false;
+          lpT = setTimeout(function(){          // 길게 누르면 수량 정하기
+            lpFired = true; curPhrase = idx; qtyOpen = true; qtyDraft = armedQty || 1;
+            try{ if(navigator.vibrate) navigator.vibrate(15); }catch(e){}
+            renderCounter();
+          }, 450);
+        };
+        c.onpointerup = c.onpointerleave = c.onpointercancel = function(){ clearTimeout(lpT); };
+        c.oncontextmenu = function(e){ e.preventDefault(); };
+        c.onclick = function(){
+          if(lpFired){ lpFired = false; return; }
+          curPhrase = idx; armedQty = 0; qtyOpen = false; renderCounter();
+        };
         chips.appendChild(c);
       });
       main.appendChild(chips);
+      if(qtyOpen){
+        var qb = el('div','qtybox');
+        var qm = el('button','qb','−'); qm.onclick = function(){ if(qtyDraft > 1){ qtyDraft--; renderCounter(); } };
+        var qn = el('span','qn', String(qtyDraft));
+        var qp = el('button','qb','+'); qp.onclick = function(){ if(qtyDraft < 9){ qtyDraft++; renderCounter(); } };
+        var qok = el('button','ok','확인'); qok.onclick = function(){ armedQty = qtyDraft; qtyOpen = false; renderCounter(); };
+        var qcx = el('button','cx','취소'); qcx.onclick = function(){ armedQty = 0; qtyOpen = false; renderCounter(); };
+        qb.appendChild(qm); qb.appendChild(qn); qb.appendChild(qp); qb.appendChild(qok); qb.appendChild(qcx);
+        qb.appendChild(el('div','qs','"' + applyQty(cfg.phrases[curPhrase], qtyDraft) + '"'));
+        main.appendChild(qb);
+      } else if(armedQty > 0){
+        var qo = el('div','qtyon', '수량 ' + armedQty + '개 선택됨 – 번호를 누르면 한 번만 적용됩니다');
+        var qx = el('button', null, '해제'); qx.onclick = function(){ armedQty = 0; renderCounter(); };
+        qo.appendChild(qx); main.appendChild(qo);
+      }
     }
     var hasLb = Object.keys(cfg.labels || {}).length > 0;
     main.appendChild(el('p','hint', hasLb
-      ? '번호를 누르면 설정해 둔 문구가 직원 이어폰으로 나갑니다 (문구가 없는 번호는 "N번 ' + cfg.unit + ' ' + cfg.phrases[curPhrase] + '")'
-      : cfg.unit + ' 번호를 누르면 직원 이어폰으로 "N번 ' + cfg.unit + ' ' + cfg.phrases[curPhrase] + '"가 나옵니다'));
+      ? '번호를 누르면 설정해 둔 문구가 직원 이어폰으로 나갑니다 (문구가 없는 번호는 "N번 ' + cfg.unit + ' ' + applyQty(cfg.phrases[curPhrase], armedQty) + '")'
+      : cfg.unit + ' 번호를 누르면 직원 이어폰으로 "N번 ' + cfg.unit + ' ' + applyQty(cfg.phrases[curPhrase], armedQty) + '"가 나옵니다'));
     var hasLy = Object.keys(cfg.layout || {}).length > 0;
     var G = geom(cfg.tables);
     var grid = el('div', hasLy ? 'cv' : 'grid'); grid.id = 'grid';
@@ -1349,7 +1387,7 @@ function renderCounter(){
           b.setAttribute('aria-label', n + '번 ' + lbl);
         } else {
           b.appendChild(el('span', null, String(n)));
-          if(hasLb) b.appendChild(el('div','lb none', cfg.phrases[curPhrase]));
+          if(hasLb) b.appendChild(el('div','lb none', phShow(cfg.phrases[curPhrase])));
         }
         var who = el('div','who'); who.appendChild(el('span','wn','')); who.appendChild(el('span','wm','')); who.appendChild(el('span','ws','출발')); b.appendChild(who);
         b.appendChild(el('small', null, ''));
@@ -1383,6 +1421,14 @@ function renderCounter(){
     }
   }
 }
+var armedQty = 0, qtyOpen = false, qtyDraft = 1, lpFired = false;   // 수량: 길게 눌러 정하면 다음 호출 한 번에만 적용
+function applyQty(text, qty){                  // 문구의 {수량} 자리에 숫자를 넣음 (자리가 없으면 뒤에 "N개")
+  var has = text.indexOf('{수량}') >= 0;
+  if(qty >= 1 && qty <= 9) return has ? text.split('{수량}').join(String(qty)) : (text + ' ' + qty + '개');
+  if(has) return text.replace(/\{수량\}\s*(개|장|병|명|벌|잔|켤레|세트|인분|인)?/g, '').replace(/\s{2,}/g, ' ').trim();
+  return text;
+}
+function phShow(ph){ return ph.split('{수량}').join('○'); }
 function mixName(label, unit){   // "101" + "동" = "101동", "5" + "테이블" = "5 테이블" (서버와 같은 규칙)
   if(!unit || label.slice(-unit.length) === unit) return label;
   return label + (unit.length <= 1 ? '' : ' ') + unit;
@@ -1399,16 +1445,19 @@ function pressTable(n){
   var lsty = (cfg.lstyle && cfg.lstyle[String(n)]) || {};
   var mix = !!label && lsty.m === 1;          // 고유 문구 + 선택한 문구를 합쳐서 읽는 번호
   var solo = !!label && !mix;                 // 고유 문구만 단독으로 읽는 번호
-  var text = solo ? label : (cfg.phrases[curPhrase] || CALL_TEXT);
+  var rawText = cfg.phrases[curPhrase] || CALL_TEXT;
+  var qty = solo ? 0 : armedQty;                // 정해 둔 수량은 이 호출 한 번에만 적용
+  var text = solo ? label : applyQty(rawText, qty);
   var say = solo ? label : (mix ? (mixName(label, cfg.unit) + ' ' + text) : (n + '번 ' + cfg.unit + ' ' + text));
   var toCid = (target && staffList[target]) ? target : '';
   var toName = toCid ? staffList[toCid] : '';
   if(toName) say = toName + '님 ' + say;
   var payload = { id:id, table:n, text:text, unit:cfg.unit, say:say, custom:solo, to:toCid, toName:toName, ts:Date.now() };
   if(toCid){ target = ''; drawTargets(); }   // 지정 호출은 한 번 보내면 다시 전체로 돌아옴
+  if(qty){ armedQty = 0; renderCounter(); }  // 수량도 한 번 보내면 해제
   var pushReq = fetch(FUNCTION_URL, {
     method:'POST', headers:{ 'Content-Type':'application/json' },
-    body: JSON.stringify({ action:'call', code:code, table:n, id:id, text:text, toName:toName })
+    body: JSON.stringify({ action:'call', code:code, table:n, id:id, text:(solo ? text : rawText), qty:qty, toName:toName })
   }).then(function(r){ return r.status; }).catch(function(){ return 0; });
   Promise.all([send('call', payload), pushReq]).then(function(r){
     var live = r[0] === 'ok', status = r[1];
