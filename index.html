@@ -64,6 +64,8 @@
   #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000c;padding:12px 18px;border-radius:12px;font-size:15px;display:none;max-width:90%}
   .empty{text-align:center;color:#6f6f78;margin-top:40px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:520px;margin:0 auto 12px}
+  .cap{max-width:520px;margin:0 auto 6px;text-align:center;font-size:12px;font-weight:600;color:#9a9aa3}
+  .sep{max-width:520px;margin:6px auto 10px;border-top:1px solid #2c2c32}
   .chip{padding:10px 16px;border-radius:999px;border:2px solid #3a3a42;background:#23232a;color:#f2f2f4;font-size:16px;font-weight:700}
   .chip.sel{background:#f5a623;border-color:#f5a623;color:#1b1b1f}
   .panel{max-width:480px;margin:0 auto}
@@ -1231,8 +1233,11 @@ function renderCounter(){
   var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + JSON.stringify(cfg.labels || {}) + '|' + JSON.stringify(cfg.lstyle || {}) + '|' + JSON.stringify(cfg.layout || {});
   if(!$('grid') || main.getAttribute('data-sig') !== sig){
     main.innerHTML = ''; main.setAttribute('data-sig', sig);
+    main.appendChild(el('p','cap','누구에게'));
     var tg = el('div','chips'); tg.id = 'targets'; main.appendChild(tg);
     if(cfg.phrases.length > 1){
+      main.appendChild(el('div','sep'));
+      main.appendChild(el('p','cap','무엇을'));
       var chips = el('div','chips');
       cfg.phrases.forEach(function(ph, idx){
         var c = el('button','chip' + (idx === curPhrase ? ' sel' : ''), ph);
