@@ -702,6 +702,7 @@ function openAdmin(){
   // ---- 번호 위치: 끌어서 놓으면 나머지가 옆으로 밀려남 (순서 바꾸기)
   p.appendChild(el('label', null, '번호 위치 (번호를 끌어서 원하는 자리에 놓으면 나머지가 밀려납니다)'));
   var cvBox = el('div'); p.appendChild(cvBox);
+  if(!window.__posGuard){ window.__posGuard = true; document.addEventListener('touchmove', function(e){ if(window.__posDrag && e.cancelable) e.preventDefault(); }, { passive:false }); }
   var resetPos = el('button','big alt','자동 정렬로 되돌리기');
   var draftO = [];   // 칸 순서: draftO[0]이 첫 번째 칸에 놓이는 번호
   (function(){      // 저장된 위치(좌표)를 순서로 바꿈
@@ -735,13 +736,31 @@ function openAdmin(){
   }
   resetPos.onclick = function(){ draftO = []; normOrder(); orderToLayout(); drawPos(); };
   p.appendChild(resetPos);
+  function removeNum(n){        // n번 칸을 지움: 뒤 번호의 문구·모양이 한 칸씩 당겨짐
+    var nl = {}, ns = {};
+    for(var k in draftL){ var kk = parseInt(k,10); if(kk < n) nl[k] = draftL[k]; else if(kk > n) nl[String(kk-1)] = draftL[k]; }
+    for(var k2 in draftS){ var k3 = parseInt(k2,10); if(k3 < n) ns[k2] = draftS[k2]; else if(k3 > n) ns[String(k3-1)] = draftS[k2]; }
+    draftL = nl; draftS = ns;
+    draftO = draftO.filter(function(x){ return x !== n; }).map(function(x){ return x > n ? x - 1 : x; });
+    draftT--; num.textContent = String(draftT);
+    selNum = 0; drawNums(); drawPos();
+    toast(n + '번을 지웠습니다 (저장을 눌러야 적용됩니다)');
+  }
+  function askRemove(n){        // 휴지통에 놓으면 바로 지움 (저장 전까지는 취소하면 원래대로)
+    if(draftT <= 1){ toast('번호는 최소 1개가 필요합니다'); drawPos(); return; }
+    removeNum(n);
+  }
   function drawPos(){
     normOrder(); orderToLayout();
     cvBox.innerHTML = '';
     var G = geom(draftT), chips = {}, live = draftO.slice();
     var cv = el('div');
-    cv.style.cssText = 'position:relative;max-width:520px;margin:8px auto;width:100%;aspect-ratio:1/' + G.H + ';border:2px dashed #34343c;border-radius:14px;background:#17171c;touch-action:none';
+    cv.style.cssText = 'position:relative;max-width:520px;margin:8px auto;width:100%;aspect-ratio:1/' + G.H + ';border:2px dashed #34343c;border-radius:14px;background:#17171c;touch-action:pan-y';
     cvBox.appendChild(cv);
+    var trash = el('div', null, '🗑 번호를 여기로 끌어다 놓으면 삭제됩니다');
+    trash.style.cssText = 'max-width:520px;margin:8px auto 0;padding:13px 8px;border:2px dashed #6a3d3d;border-radius:14px;color:#ff9a8f;font-weight:700;font-size:15px;text-align:center;background:#1c1416;transition:background .15s,border-color .15s,color .15s';
+    cvBox.appendChild(trash);
+    function overTrash(e){ var tr = trash.getBoundingClientRect(); return e.clientX >= tr.left && e.clientX <= tr.right && e.clientY >= tr.top && e.clientY <= tr.bottom; }
     var rh = 100 * (0.95 / G.cols) / G.H;
     function slotAt(x, y){
       var c = Math.max(0, Math.min(G.cols - 1, Math.floor(x / (100 / G.cols))));
@@ -752,20 +771,24 @@ function openAdmin(){
       var pp = defPos(i + 1, draftT);
       var b = el('div', null, '');
       if(draftL[String(n)]){ var lx = el('div','lb only', draftL[String(n)]); lx.style.cssText = 'width:100%;height:100%;pointer-events:none'; applyLS(lx, draftS[String(n)]); b.appendChild(lx); } else b.textContent = String(n);
-      var base = 'position:absolute;width:' + G.w + '%;aspect-ratio:1/0.85;display:flex;align-items:center;justify-content:center;border-radius:12px;border:2px solid ' + (draftY[String(n)] ? '#3ecf6e' : '#34343c') + ';background:#23232a;color:#f2f2f4;font-weight:800;font-size:' + (G.cols >= 5 ? 18 : 24) + 'px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;';
+      var base = 'position:absolute;width:' + G.w + '%;aspect-ratio:1/0.85;display:flex;align-items:center;justify-content:center;border-radius:12px;border:2px solid ' + (draftY[String(n)] ? '#3ecf6e' : '#34343c') + ';background:#23232a;color:#f2f2f4;font-weight:800;font-size:' + (G.cols >= 5 ? 18 : 24) + 'px;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;';
       b.style.cssText = base + 'left:' + pp.x + '%;top:' + pp.y + '%;transform:translate(-50%,-50%);transition:left .18s ease,top .18s ease';
       chips[n] = b;
       b.onpointerdown = function(ev){
-        ev.preventDefault();
-        try{ b.setPointerCapture(ev.pointerId); }catch(e){}
-        b.style.transition = 'none'; b.style.zIndex = '5';
-        b.style.transform = 'translate(-50%,-50%) scale(1.1)'; b.style.boxShadow = '0 8px 22px rgba(0,0,0,.55)'; b.style.borderColor = '#3ecf6e';
+        var touch = ev.pointerType === 'touch', started = false, timer = 0, hot = false, sx = ev.clientX, sy = ev.clientY, pid = ev.pointerId;
+        if(!touch) ev.preventDefault();
         function mv(e2){
           var r = cv.getBoundingClientRect();
           if(!r.width || !r.height) return;
           var x = Math.max(0, Math.min(100, (e2.clientX - r.left) / r.width * 100));
           var y = Math.max(0, Math.min(100, (e2.clientY - r.top) / r.height * 100));
           b.style.left = x + '%'; b.style.top = y + '%';          // 손가락을 따라다님
+          hot = overTrash(e2);
+          trash.style.background = hot ? '#5a1f22' : '#1c1416';
+          trash.style.borderColor = hot ? '#ff6b61' : '#6a3d3d';
+          trash.style.color = hot ? '#ffffff' : '#ff9a8f';
+          b.style.opacity = hot ? '0.55' : '1';
+          if(hot) return;                                          // 휴지통 위에서는 자리를 바꾸지 않음
           var to = slotAt(x, y), cur = live.indexOf(n);
           if(to !== cur){                                          // 자리가 바뀌면 나머지가 옆으로 밀려남
             live.splice(cur, 1); live.splice(to, 0, n);
@@ -776,13 +799,38 @@ function openAdmin(){
             });
           }
         }
-        function up(){
+        function begin(e0){
+          started = true; window.__posDrag = true;
+          try{ b.setPointerCapture(pid); }catch(e){}
+          b.style.transition = 'none'; b.style.zIndex = '5';
+          b.style.transform = 'translate(-50%,-50%) scale(1.1)'; b.style.boxShadow = '0 8px 22px rgba(0,0,0,.55)'; b.style.borderColor = '#3ecf6e';
+          try{ if(navigator.vibrate) navigator.vibrate(15); }catch(e){}
+          mv(e0);
+        }
+        function finish(drop){
+          clearTimeout(timer);
           b.onpointermove = null; b.onpointerup = null; b.onpointercancel = null;
+          window.__posDrag = false;
+          if(!started) return;
+          if(drop && hot){ askRemove(n); return; }
           draftO = live.slice(); orderToLayout();
           drawPos();
         }
-        mv(ev);
-        b.onpointermove = mv; b.onpointerup = up; b.onpointercancel = up;
+        if(touch){
+          // 손가락: 잠깐 누르고 있으면 끌기 시작, 바로 쓸어 올리면 화면 스크롤
+          timer = setTimeout(function(){ begin(ev); }, 260);
+        } else {
+          begin(ev);
+        }
+        b.onpointermove = function(e2){
+          if(!started){
+            if(Math.abs(e2.clientX - sx) > 8 || Math.abs(e2.clientY - sy) > 8){ clearTimeout(timer); b.onpointermove = null; b.onpointerup = null; b.onpointercancel = null; }
+            return;
+          }
+          mv(e2);
+        };
+        b.onpointerup = function(){ finish(true); };
+        b.onpointercancel = function(){ finish(false); };
       };
       cv.appendChild(b);
     });
