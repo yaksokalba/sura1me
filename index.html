@@ -150,7 +150,7 @@ var sb = null, channel = null, connected = false;
 var wakeLock = null;
 var PAID_UNLOCKED = true;   // 테스트용: true면 두 번째 가게부터 유료 제한을 풀어 둠 (유료 연결 전에는 true, 출시 때 false)
 var UNIT0 = '테이블';
-var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{}, lstyle:{} };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
+var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{}, lstyle:{}, digits:'n' };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
 function cleanUnit(x){ return (typeof x === 'string') ? x.trim().replace(/\s+/g, ' ').slice(0, 8) : ''; }
 // 업종 템플릿: 번호 이름·개수·기본 문구
 var TEMPLATES = [
@@ -556,7 +556,7 @@ function applyConfig(c){
       }
     }
   }
-  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant', labels:lb, layout:ly, lstyle:ls };
+  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant', labels:lb, layout:ly, lstyle:ls, digits:(c.digits === 'd' ? 'd' : 'n') };
   if(typeof c.hasEmail === 'boolean') shopHasEmail = c.hasEmail;
   if(curPhrase >= cfg.phrases.length) curPhrase = 0;
   store.set('cfg:' + code, JSON.stringify(cfg));
@@ -616,6 +616,18 @@ function openAdmin(){
   p.appendChild(el('label', null, '번호 이름 (예: 테이블, 병실, 객실)'));
   var ui = el('input'); ui.type = 'text'; ui.value = cfg.unit; ui.maxLength = 8; ui.autocomplete = 'off';
   p.appendChild(ui);
+  p.appendChild(el('label', null, '숫자 읽는 방식 (고유문구가 숫자일 때: 101동)'));
+  var draftD = cfg.digits === 'd' ? 'd' : 'n';
+  var dRow = el('div','chips');
+  function drawD(){
+    dRow.innerHTML = '';
+    [['n','그대로 (백일 동)'],['d','한 자리씩 (일공일 동)']].forEach(function(o){
+      var b = el('button','chip' + (draftD === o[0] ? ' sel' : ''), o[1]);
+      b.onclick = function(){ draftD = o[0]; drawD(); };
+      dRow.appendChild(b);
+    });
+  }
+  drawD(); p.appendChild(dRow);
   p.appendChild(el('label', null, '번호 개수'));
   var st = el('div','stepper');
   var minus = el('button', null, '−');
@@ -911,7 +923,7 @@ function openAdmin(){
     save.disabled = true;
     var newUnit = cleanUnit(ui.value);
     if(!newUnit){ save.disabled = false; toast('번호 이름을 입력해주세요'); return; }
-    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit, labels:draftL, layout:draftY, lstyle:pruneS() }).then(function(r){
+    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit, digits:draftD, labels:draftL, layout:draftY, lstyle:pruneS() }).then(function(r){
       save.disabled = false;
       if(r.status === 200 && applyConfig(r.data || {})){
         send('config', { ts:Date.now() });   // 다른 폰도 새 설정을 받게 알림
@@ -1011,7 +1023,7 @@ function stopRunning(){
 function openShop(c, m){
   if(mode) stopRunning();
   curPhrase = 0; shopHasEmail = null;
-  cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{}, lstyle:{} };
+  cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{}, lstyle:{}, digits:'n' };
   code = c; mode = m; store.set('code', code); store.set('mode', mode);
   start();
 }
@@ -1429,6 +1441,10 @@ function applyQty(text, qty){                  // 문구의 {수량} 자리에 �
   return text;
 }
 function phShow(ph){ return ph.split('{수량}').join('○'); }
+var DG = ['공','일','이','삼','사','오','육','칠','팔','구'];
+function spellDigits(t){ return String(t).replace(/[0-9]/g, function(d){ return DG[+d]; }); }
+function isNumLabel(l){ return /^[0-9]+$/.test(l); }     // 숫자만 적은 고유문구는 자동으로 번호 이름이 붙음
+function labelSay(label, unit){ var r = mixName(label, unit); return cfg.digits === 'd' ? spellDigits(r) : r; }
 function mixName(label, unit){   // "101" + "동" = "101동", "5" + "테이블" = "5 테이블" (서버와 같은 규칙)
   if(!unit || label.slice(-unit.length) === unit) return label;
   return label + (unit.length <= 1 ? '' : ' ') + unit;
@@ -1443,12 +1459,12 @@ function pressTable(n){
   // 두 길로 동시에 보냄: ① 실시간(앱 켜진 폰 즉시) ② 알림 서버(꺼진 폰까지)
   var label = (cfg.labels && cfg.labels[String(n)]) || '';
   var lsty = (cfg.lstyle && cfg.lstyle[String(n)]) || {};
-  var mix = !!label && lsty.m === 1;          // 고유 문구 + 선택한 문구를 합쳐서 읽는 번호
+  var mix = !!label && (lsty.m === 1 || isNumLabel(label));          // 고유 문구 + 선택한 문구를 합쳐서 읽는 번호
   var solo = !!label && !mix;                 // 고유 문구만 단독으로 읽는 번호
   var rawText = cfg.phrases[curPhrase] || CALL_TEXT;
   var qty = solo ? 0 : armedQty;                // 정해 둔 수량은 이 호출 한 번에만 적용
   var text = solo ? label : applyQty(rawText, qty);
-  var say = solo ? label : (mix ? (mixName(label, cfg.unit) + ' ' + text) : (n + '번 ' + cfg.unit + ' ' + text));
+  var say = solo ? label : (mix ? (labelSay(label, cfg.unit) + ' ' + text) : (n + '번 ' + cfg.unit + ' ' + text));
   var toCid = (target && staffList[target]) ? target : '';
   var toName = toCid ? staffList[toCid] : '';
   if(toName) say = toName + '님 ' + say;
