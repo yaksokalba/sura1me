@@ -311,7 +311,16 @@ function pickVoice(){
   if(!('speechSynthesis' in window)) return;
   var vs = speechSynthesis.getVoices();
   koVoice = null;
-  for(var i=0;i<vs.length;i++){ if((vs[i].lang||'').toLowerCase().replace('_','-').indexOf('ko') === 0){ koVoice = vs[i]; break; } }
+  // 한국어 목소리 중 자연스러운 목소리(Natural/Neural/Online/Google)를 먼저 고름
+  var best = -1;
+  for(var i=0;i<vs.length;i++){
+    if((vs[i].lang||'').toLowerCase().replace('_','-').indexOf('ko') !== 0) continue;
+    var nm = vs[i].name || '', sc = 0;
+    if(/natural|neural/i.test(nm)) sc += 4;
+    if(/online/i.test(nm)) sc += 2;
+    if(/google/i.test(nm)) sc += 1;
+    if(sc > best){ best = sc; koVoice = vs[i]; }
+  }
 }
 if('speechSynthesis' in window){
   pickVoice();
@@ -501,11 +510,16 @@ function onAck(p){
 /* ===== 직원이 이어폰에 말한 내용 (카운터 화면에 확인 누를 때까지 표시) ===== */
 var msgSeen = {};
 function onMsg(p){
-  if(mode !== 'counter' || !p || !p.id || msgSeen[p.id]) return;
+  if(!p || !p.id || msgSeen[p.id]) return;
   msgSeen[p.id] = 1;
   var text = String(p.text || '').trim().slice(0, 120);
   if(!text) return;
   var by = String(p.by || '직원').slice(0, 12);
+  if(mode === 'staff'){                     // 웹으로 쓰는 직원 폰: 무전 내용을 읽어 줌
+    if(staffStarted && by !== myName){ toast(by + ': ' + text); speak(by + ', ' + text); }
+    return;
+  }
+  if(mode !== 'counter') return;
   var box = $('msgbox'); if(!box) return;
   var row = el('div', 'mg');
   var tx = el('div', 'tx');
