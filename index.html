@@ -226,10 +226,29 @@ function readPresence(){
       if(m && m.role === 'staff' && m.cid) list[m.cid] = String(m.name || '직원').slice(0, 12);
     });
   });
+  presStaff = list;
+  mergeStaff();
+}
+// 카운터에 뜨는 직원 목록 = 실시간으로 입장한 웹 직원 + 서버에 출근 등록한 안드로이드 직원(구글 푸시)
+var presStaff = {}, srvStaff = [];
+function mergeStaff(){
+  var list = {}, names = {};
+  Object.keys(presStaff).forEach(function(k){ list[k] = presStaff[k]; names[presStaff[k]] = 1; });
+  srvStaff.forEach(function(nm){ if(!names[nm]){ list['n:' + nm] = nm; names[nm] = 1; } });
   staffList = list;
   if(target && !staffList[target]) target = '';
   drawTargets();
 }
+function fetchStaff(){
+  if(mode !== 'counter' || !code) return;
+  api({ action:'staff' }).then(function(r){
+    if(r.status === 200 && r.data && Array.isArray(r.data.staff)){
+      srvStaff = r.data.staff.map(function(x){ return String(x).slice(0, 12); }).slice(0, 30);
+      mergeStaff();
+    }
+  });
+}
+setInterval(function(){ if(mode === 'counter' && onMain && !document.hidden) fetchStaff(); }, 120000);
 function drawTargets(){
   var box = $('targets');
   if(!box) return;
@@ -1026,7 +1045,7 @@ function openRunning(){
   $('gear').hidden = false;
   $('admin').hidden = (mode !== 'counter');
   runTitle();
-  if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); } else renderStaff();
+  if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); fetchStaff(); } else renderStaff();
 }
 function finishWith(sc, m){ openShop(sc, m); }
 function goHome(){ if(shops.length) renderShops(); else renderWelcome(); }
@@ -1543,8 +1562,12 @@ function renderStaff(){
         var name = myName || '직원';
         pending[c.id] = true; renderStaff();
         // 바로 처리중으로 바꾸지 않고, 서버에서 돌아온 순서로 먼저 누른 사람을 정함
-        send('ack', { id:c.id, by:name, cid:myCid, table:c.table, unit:c.unit || UNIT0, custom:!!c.custom }).then(function(r){
-          if(r !== 'ok' && !claimed[c.id]){ delete pending[c.id]; toast('전송 실패 – 다시 눌러주세요'); renderStaff(); }
+        // 서버가 먼저 누른 사람을 정하고, 안드로이드 직원 폰과 카운터에 알려 줌
+        var ap = { id:c.id, by:name, cid:myCid, table:c.table, unit:c.unit || UNIT0, custom:!!c.custom };
+        api({ action:'ack', id:ap.id, by:ap.by, cid:ap.cid, table:ap.table, unit:ap.unit, custom:ap.custom }).then(function(r){
+          if(r.status === 200 && r.data && r.data.won){ send('ack', ap); }       // 내가 먼저 → 실시간으로도 알림
+          else if(r.status === 200 && r.data && r.data.by){ onAck({ id:ap.id, by:r.data.by, cid:'?', table:ap.table, unit:ap.unit, custom:ap.custom }); }
+          else if(!claimed[c.id]){ delete pending[c.id]; toast('전송 실패 – 다시 눌러주세요'); renderStaff(); }
         });
         setTimeout(function(){
           if(pending[c.id] && !claimed[c.id]){ delete pending[c.id]; toast('응답이 없습니다 – 다시 눌러주세요'); renderStaff(); }
@@ -1566,9 +1589,11 @@ function start(){
   $('admin').hidden = (mode !== 'counter');
   runTitle();
   loadCachedConfig();                 // 인터넷이 느려도 마지막 설정으로 바로 표시
+  presStaff = {}; srvStaff = []; staffList = {};
   connect(); requestWake();
   if(mode === 'counter') renderCounter(); else renderStaff();
   fetchConfig();                      // 서버의 최신 설정 받아오기
+  if(mode === 'counter') fetchStaff();
 }
 // 연결 상태가 바뀌면 직원 화면 안내 문구 갱신
 setInterval(function(){ if(mode === 'staff' && staffStarted) renderStaff(); }, 5000);
@@ -1582,7 +1607,7 @@ $('admin').onclick = function(){ if(mode === 'counter') openAdmin(); };
 function boot(){
   if(shops.length){
     // 실행 중이던 가게가 있으면 화면은 목록으로 두고 연결만 백그라운드로 이어감
-    if(mode && code){ loadCachedConfig(); connect(); fetchConfig(); }
+    if(mode && code){ loadCachedConfig(); connect(); fetchConfig(); fetchStaff(); }
     renderShops();
   } else {
     start();
