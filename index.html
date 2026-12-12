@@ -158,7 +158,8 @@ var sb = null, channel = null, connected = false;
 var wakeLock = null;
 var PAID_UNLOCKED = true;   // 테스트용: true면 두 번째 가게부터 유료 제한을 풀어 둠 (유료 연결 전에는 true, 출시 때 false)
 var UNIT0 = '테이블';
-var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{}, lstyle:{}, digits:'n' };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
+var TR_LANGS = [['vi','베트남어 (Tiếng Việt)'],['en','영어 (English)']];   // 직원 언어(번역 입력용)
+var cfg = { tables: TABLE_COUNT, phrases: [CALL_TEXT], unit: UNIT0, kind: 'restaurant', labels:{}, layout:{}, lstyle:{}, digits:'n', tr:{} };   // 가게 설정 (번호 개수, 문구들, 번호 이름)
 function cleanUnit(x){ return (typeof x === 'string') ? x.trim().replace(/\s+/g, ' ').slice(0, 8) : ''; }
 // 업종 템플릿: 번호 이름·개수·기본 문구
 var TEMPLATES = [
@@ -515,8 +516,11 @@ function onMsg(p){
   var text = String(p.text || '').trim().slice(0, 120);
   if(!text) return;
   var by = String(p.by || '직원').slice(0, 12);
+  var lang = String(p.lang || 'ko').slice(0, 5);
+  var ko = String(p.ko || '').trim().slice(0, 160);
+  var shown = (lang !== 'ko' && ko) ? ko : text;          // 한국어 번역이 있으면 그것을 크게
   if(mode === 'staff'){                     // 웹으로 쓰는 직원 폰: 무전 내용을 읽어 줌
-    if(staffStarted && by !== myName){ toast(by + ': ' + text); speak(by + ', ' + text); }
+    if(staffStarted && by !== myName){ toast(by + ': ' + shown); speak(by + ', ' + shown); }
     return;
   }
   if(mode !== 'counter') return;
@@ -524,7 +528,8 @@ function onMsg(p){
   var row = el('div', 'mg');
   var tx = el('div', 'tx');
   tx.appendChild(el('b', null, by));
-  tx.appendChild(document.createTextNode(text));
+  tx.appendChild(document.createTextNode(shown));
+  if(shown !== text){ var og = el('span', 'tm', '원문: ' + text); og.style.cssText = 'color:#c9d8ee;font-size:14px'; tx.appendChild(og); }
   tx.appendChild(el('span', 'tm', hhmm(p.ts || Date.now())));
   var ok = el('button', null, '확인');
   ok.onclick = function(){ if(row.parentNode) row.parentNode.removeChild(row); };
@@ -635,7 +640,17 @@ function applyConfig(c){
       }
     }
   }
-  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant', labels:lb, layout:ly, lstyle:ls, digits:(c.digits === 'd' ? 'd' : 'n') };
+  var tr = {};
+  if(c.tr && typeof c.tr === 'object'){
+    TR_LANGS.forEach(function(lg){
+      var src = c.tr[lg[0]];
+      if(!src || typeof src !== 'object') return;
+      var o = {};
+      for(var tk in src){ if(typeof src[tk] === 'string' && src[tk].trim()) o[tk.slice(0, 60)] = src[tk].trim().slice(0, 80); }
+      if(Object.keys(o).length) tr[lg[0]] = o;
+    });
+  }
+  cfg = { tables:t, phrases:ph, unit:un, kind:(typeof c.kind === 'string' && c.kind) ? c.kind : 'restaurant', labels:lb, layout:ly, lstyle:ls, digits:(c.digits === 'd' ? 'd' : 'n'), tr:tr };
   if(typeof c.hasEmail === 'boolean') shopHasEmail = c.hasEmail;
   if(curPhrase >= cfg.phrases.length) curPhrase = 0;
   store.set('cfg:' + code, JSON.stringify(cfg));
@@ -679,6 +694,8 @@ function openAdmin(){
   for(var lk in (cfg.labels || {})) draftL[lk] = cfg.labels[lk];
   for(var lsk in (cfg.lstyle || {})) draftS[lsk] = { h:'c', v:'m', s:cfg.lstyle[lsk].s, m:0 };
   for(var yk in (cfg.layout || {})) draftY[yk] = { x:cfg.layout[yk].x, y:cfg.layout[yk].y };
+  var draftTr = {};
+  for(var tlg in (cfg.tr || {})){ draftTr[tlg] = {}; for(var tkk in cfg.tr[tlg]) draftTr[tlg][tkk] = cfg.tr[tlg][tkk]; }
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
   p.appendChild(el('h2', null, '가게 설정'));
@@ -981,6 +998,55 @@ function openAdmin(){
   addRow.appendChild(ai); addRow.appendChild(ab);
   p.appendChild(addRow);
 
+  /* ----- 직원 언어별 번역 (선택): 외국인 직원 폰이 이 문구를 자기 언어로 읽어줌 ----- */
+  p.appendChild(el('label', null, '외국인 직원용 번역 (선택) – 적어 두면 그 언어를 쓰는 직원 폰이 이 문구 그대로 읽어줍니다. 비워 두면 폰이 자동 번역합니다'));
+  var trLang = TR_LANGS[0][0];
+  var trRow = el('div','chips');
+  var trBox = el('div');
+  function trKeys(){
+    var ks = [['@unit', ui.value.trim() || cfg.unit]];
+    draftP.forEach(function(ph){ ks.push([ph, ph]); });
+    var seen = {};
+    for(var n = 1; n <= draftT; n++){
+      var lbv = draftL[String(n)];
+      if(lbv && !isNumLabel(lbv) && !seen[lbv] && ks.length < 60){ seen[lbv] = 1; ks.push([lbv, lbv]); }
+    }
+    return ks;
+  }
+  function drawTr(){
+    trRow.innerHTML = '';
+    TR_LANGS.forEach(function(lg){
+      var b = el('button','chip' + (trLang === lg[0] ? ' sel' : ''), lg[1]);
+      b.onclick = function(){ trLang = lg[0]; drawTr(); };
+      trRow.appendChild(b);
+    });
+    trBox.innerHTML = '';
+    var dict = draftTr[trLang] || (draftTr[trLang] = {});
+    trKeys().forEach(function(k){
+      var row = el('div');
+      row.style.cssText = 'margin-top:8px';
+      var cap = el('div','hint', (k[0] === '@unit' ? '번호 이름: ' : '') + k[1]);
+      cap.style.cssText = 'text-align:left;margin:0 0 4px';
+      var inp = el('input'); inp.type = 'text'; inp.maxLength = 80; inp.autocomplete = 'off';
+      inp.placeholder = trLang === 'vi' ? 'Tiếng Việt' : 'English';
+      inp.value = dict[k[0]] || '';
+      inp.oninput = function(){ var v = inp.value.trim(); if(v) dict[k[0]] = v; else delete dict[k[0]]; };
+      row.appendChild(cap); row.appendChild(inp); trBox.appendChild(row);
+    });
+  }
+  p.appendChild(trRow); p.appendChild(trBox);
+  drawTr();
+  function pruneTr(){
+    var o = {};
+    var valid = {}; trKeys().forEach(function(k){ valid[k[0]] = 1; });
+    TR_LANGS.forEach(function(lg){
+      var d = draftTr[lg[0]] || {}, r = {};
+      for(var k in d){ if(valid[k] && d[k]) r[k] = d[k]; }
+      if(Object.keys(r).length) o[lg[0]] = r;
+    });
+    return o;
+  }
+
   p.appendChild(el('label', null, '관리자 비밀번호'));
   var pw = el('input'); pw.type = 'password'; pw.placeholder = '저장하려면 입력'; pw.autocomplete = 'off';
   p.appendChild(pw);
@@ -992,7 +1058,7 @@ function openAdmin(){
     save.disabled = true;
     var newUnit = cleanUnit(ui.value);
     if(!newUnit){ save.disabled = false; toast('번호 이름을 입력해주세요'); return; }
-    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit, digits:draftD, labels:draftL, layout:draftY, lstyle:pruneS() }).then(function(r){
+    api({ action:'setConfig', admin:a, tables:draftT, phrases:draftP, unit:newUnit, digits:draftD, labels:draftL, layout:draftY, lstyle:pruneS(), tr:pruneTr() }).then(function(r){
       save.disabled = false;
       if(r.status === 200 && applyConfig(r.data || {})){
         send('config', { ts:Date.now() });   // 다른 폰도 새 설정을 받게 알림
