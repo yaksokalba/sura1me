@@ -217,6 +217,7 @@ function connect(){
   channel.on('broadcast', { event:'ack' },  function(m){ onAck(m.payload || {}); });
   channel.on('broadcast', { event:'msg' },  function(m){ onMsg(m.payload || {}); });
   channel.on('broadcast', { event:'config' }, function(){ fetchConfig(); });
+  channel.on('broadcast', { event:'kick' }, function(m){ onKick((m.payload || {}).name); });
   channel.on('presence', { event:'sync' }, readPresence);
   channel.subscribe(function(status){ setStatus(status === 'SUBSCRIBED'); if(status === 'SUBSCRIBED') trackStaff(); });
 }
@@ -1047,6 +1048,39 @@ function openAdmin(){
     return o;
   }
 
+  p.appendChild(el('label', null, '직원 내보내기 (퇴근 처리 안 한 직원)'));
+  var kickBox = el('div'); p.appendChild(kickBox);
+  function drawKick(){
+    kickBox.innerHTML = '';
+    var names = {};
+    srvStaff.forEach(function(n){ names[n] = 1; });
+    Object.keys(presStaff).forEach(function(k){ names[presStaff[k]] = 1; });
+    var list = Object.keys(names);
+    if(!list.length){ kickBox.appendChild(el('p', 'hint', '지금 접속 중인 직원이 없습니다')); return; }
+    list.forEach(function(nm){
+      var row = el('div'); row.style.cssText = 'display:flex;align-items:center;gap:8px;margin:6px 0';
+      var s = el('span', null, nm); s.style.flex = '1';
+      var b = el('button', 'chip', '내보내기');
+      b.onclick = function(){
+        var a = pw.value;
+        if(!a){ toast('아래 관리자 비밀번호를 먼저 입력해주세요'); return; }
+        if(!confirm(nm + ' 직원을 내보낼까요? 이 직원 폰은 호출을 더 받지 않습니다.')) return;
+        b.disabled = true;
+        fetch(FUNCTION_URL + '-kick', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ code:code, admin:a, name:nm }) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); }).catch(function(){ return { status:0, data:{} }; }).then(function(r){
+          b.disabled = false;
+          if(r.status === 200){
+            srvStaff = srvStaff.filter(function(x){ return x !== nm; });
+            Object.keys(presStaff).forEach(function(k){ if(presStaff[k] === nm) delete presStaff[k]; });
+            mergeStaff(); drawKick(); toast(nm + ' 내보냈습니다');
+          } else if(r.status === 403 || r.status === 429){ toast(errText(r)); }
+          else toast('실패 – 연결을 확인해주세요');
+        });
+      };
+      row.appendChild(s); row.appendChild(b); kickBox.appendChild(row);
+    });
+  }
+  drawKick(); fetchStaff(); setTimeout(function(){ if(inAdmin) drawKick(); }, 1500);
+
   p.appendChild(el('label', null, '관리자 비밀번호'));
   var pw = el('input'); pw.type = 'password'; pw.placeholder = '저장하려면 입력'; pw.autocomplete = 'off';
   p.appendChild(pw);
@@ -1175,6 +1209,12 @@ function openRunning(){
   if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); fetchStaff(); } else renderStaff();
 }
 function finishWith(sc, m){ openShop(sc, m); }
+function onKick(name){
+  if(mode !== 'staff' || !name || name !== (myName || '직원').slice(0, 12)) return;
+  try{ toast('사장님이 퇴장 처리했습니다'); }catch(e){}
+  try{ if(channel) channel.untrack(); }catch(e){}
+  setTimeout(function(){ goHome(); }, 800);
+}
 function goHome(){ if(shops.length) renderShops(); else renderWelcome(); }
 
 /* ===== 내 가게 (저장된 가게 목록 + 가게 추가하기) ===== */
