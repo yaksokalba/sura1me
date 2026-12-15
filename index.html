@@ -689,7 +689,7 @@ function fetchConfig(){
 
 /* ===== 콜센터 (AI 전화 문자 기록 · 예약폰/투숙객폰 정하기) — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
-var ccOpen = false, ccMsgs = [], ccPhones = [];
+var ccOpen = false, ccMsgs = [], ccPhones = [], ccHolds = [], ccPay = null, ccPayDraft = null;
 function ccDone(){ try{ return JSON.parse(store.get('ccdone:' + code) || '[]'); }catch(e){ return []; } }
 function ccMarkDone(id){ var d = ccDone(); if(d.indexOf(id) < 0) d.push(id); store.set('ccdone:' + code, JSON.stringify(d.slice(-300))); }
 function ccPost(body){
@@ -717,6 +717,12 @@ function ccLoad(){
   ccPost({ action:'cc_phones' }).then(function(r){
     if(r.status === 200 && r.data.phones){ ccPhones = r.data.phones; ccDraw(); }
   });
+  ccPost({ action:'cc_holds' }).then(function(r){
+    if(r.status === 200 && r.data.holds){ ccHolds = r.data.holds; ccDraw(); }
+  });
+  if(!ccPay) ccPost({ action:'cc_payget' }).then(function(r){
+    if(r.status === 200 && r.data.pay){ ccPay = r.data.pay; ccPayDraft = JSON.parse(JSON.stringify(ccPay)); ccDraw(); }
+  });
 }
 function ccLogin(){
   ccOpen = true; inAdmin = true; onMain = true;
@@ -734,7 +740,7 @@ function ccLogin(){
 function ccClose(){ ccOpen = false; inAdmin = false; onMain = true; renderCounter(); }
 function ccShow(){
   ccOpen = true; inAdmin = true; onMain = true;
-  ccMsgs = []; ccPhones = []; ccDraw(); ccLoad();
+  ccMsgs = []; ccPhones = []; ccHolds = []; ccPay = null; ccPayDraft = null; ccDraw(); ccLoad();
 }
 function ccDraw(){
   if(!ccOpen || !ccPw) return;
@@ -760,6 +766,54 @@ function ccDraw(){
     p.appendChild(row);
   });
   p.appendChild(el('p','hint','역할을 정하지 않은 폰은 투숙객폰으로 처리됩니다 · 예약폰은 예약·문의도 한 번 받습니다'));
+  p.appendChild(el('div','sep'));
+  p.appendChild(el('label', null, '결제 대기 예약 (입금 확인되면 눌러주세요)'));
+  if(!ccHolds.length) p.appendChild(el('p','hint','결제를 기다리는 예약이 없습니다'));
+  ccHolds.forEach(function(h){
+    var box = el('div'); box.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:10px 12px;margin:8px 0;background:#1c1c21';
+    var rn = h.cc_rooms && h.cc_rooms.name ? h.cc_rooms.name : '';
+    var t = el('div', null, rn + ' · ' + h.checkin + ' · ' + h.nights + '박 · ' + h.guests + '명' + (h.guest_name ? ' · ' + h.guest_name : '') + (h.total ? ' · ' + h.total.toLocaleString() + '원' : ''));
+    t.style.cssText = 'font-size:15px;line-height:1.4;word-break:break-all';
+    var sub = el('div', null, (h.payment_sent ? '결제 안내 완료' : '결제 안내 전') + (h.hold_until ? ' · ' + hhmm(new Date(h.hold_until).getTime()) + '까지 방 잡아둠' : ''));
+    sub.style.cssText = 'font-size:12px;color:#9a9aa3;margin:4px 0 8px';
+    box.appendChild(t); box.appendChild(sub);
+    var row = el('div'); row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+    var ok = el('button','chip sel','입금 확인');
+    ok.onclick = function(){
+      if(!confirm('입금이 확인됐나요? 예약이 확정됩니다.')) return;
+      ccPost({ action:'pay', bookingId:h.id }).then(function(r){
+        if(r.status === 200){ toast('예약이 확정되었습니다'); ccLoad(); } else toast(r.status === 409 ? '이미 처리된 예약입니다' : '실패 – 다시 시도해주세요');
+      });
+    };
+    var cx = el('button','chip','취소');
+    cx.onclick = function(){
+      if(!confirm('이 예약을 취소하고 방을 풀까요?')) return;
+      ccPost({ action:'cancel', bookingId:h.id }).then(function(r){ if(r.status === 200){ toast('취소했습니다'); ccLoad(); } else toast('실패'); });
+    };
+    row.appendChild(ok); row.appendChild(cx);
+    if(h.payment_text){
+      var cp = el('button','chip','안내문 복사');
+      cp.onclick = function(){ try{ navigator.clipboard.writeText(h.payment_text).then(function(){ toast('복사했습니다 – 손님께 문자로 보내세요'); }); }catch(e){ toast('복사 실패'); } };
+      row.appendChild(cp);
+    }
+    box.appendChild(row); p.appendChild(box);
+  });
+  p.appendChild(el('div','sep'));
+  p.appendChild(el('label', null, '입금 계좌 설정 (AI가 결제 안내 때 말해줍니다)'));
+  if(ccPayDraft){
+    [['pay_bank','은행 (예: 농협)'],['pay_account','계좌번호'],['pay_holder','예금주'],['pay_note','추가 안내 문구 (선택)']].forEach(function(f){
+      var inp = el('input'); inp.type = 'text'; inp.placeholder = f[1]; inp.value = ccPayDraft[f[0]] || ''; inp.autocomplete = 'off';
+      inp.oninput = function(){ ccPayDraft[f[0]] = inp.value; };
+      p.appendChild(inp);
+    });
+    var sv = el('button','big alt','계좌 저장');
+    sv.onclick = function(){
+      ccPost({ action:'cc_paysave', bank:ccPayDraft.pay_bank, account:ccPayDraft.pay_account, holder:ccPayDraft.pay_holder, note:ccPayDraft.pay_note }).then(function(r){
+        if(r.status === 200){ ccPay = JSON.parse(JSON.stringify(ccPayDraft)); toast('저장되었습니다'); } else toast('저장 실패');
+      });
+    };
+    p.appendChild(sv);
+  } else p.appendChild(el('p','hint','불러오는 중...'));
   p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, '문자 기록 (최근 7일)'));
   var done = ccDone();
