@@ -259,7 +259,7 @@ var TOOLS = [{ functionDeclarations: [
   { name: 'guest_request', description: '투숙객의 요청(비품, 고장, 청소, 바비큐 등 사람이 가야 하는 일)을 직원에게 전달한다. 객실(동) 번호와 요청을 복창해 확인받은 뒤 호출.',
     parameters: { type: 'OBJECT', properties: {
       room_label: { type: 'STRING', description: '동 번호 숫자만. 예: 101' },
-      request: { type: 'STRING', description: '한국어로 짧게. 예: 수건 2개' },
+      request: { type: 'STRING', description: '직원이 문자만 보고 바로 처리할 수 있게 한국어로 빠짐없이 정리. 무엇을, 몇 개, 언제까지, 손님 상황. 예: 수건 2개, 지금 바로' },
       urgent: { type: 'BOOLEAN', description: '화재·가스·부상·물 새는 등 긴급이면 true' } }, required: ['room_label', 'request'] } },
   { name: 'report_call', description: '통화를 마치기 직전에 반드시 한 번 호출해 통화 결과를 사장님께 보고한다.',
     parameters: { type: 'OBJECT', properties: {
@@ -277,7 +277,8 @@ function systemPrompt(s) {
     '너는 "' + s.name + '"의 전화 응대 AI 상담원이다. 오늘 날짜는 ' + s.today + '(한국 시간)이다.',
     '지금 전화는 ' + (isGuest ? '투숙객 전용 번호(이미 묵고 있는 손님)' : '예약 문의 번호') + '로 걸려 왔다.',
     '첫마디: 한국어로 "안녕하세요, ' + s.name + ' AI 상담원입니다. 무엇을 도와드릴까요?"라고 짧게 인사한다. AI라는 사실을 숨기지 않는다.',
-    '손님이 다른 언어로 말하면 그 언어로 바꿔서 끝까지 그 언어로 응대한다. 도구에 넘기는 요약·요청은 한국어로 적는다.',
+    '[언어 규칙 — 매우 중요] 기본 언어는 한국어다. 손님이 한국어가 아닌 언어로 뜻이 분명한 문장을 말했을 때만 그 언어로 바꾼다. 짧은 소리, 잡음, 한두 단어, 알아듣기 어려운 말로는 절대 언어를 바꾸지 않는다. 애매하면 한국어로 "죄송합니다, 다시 한 번 말씀해 주시겠어요?"라고 묻는다.',
+    '한 번 정한 언어는 손님이 다른 언어로 분명하게 계속 말하기 전에는 바꾸지 않는다. 한국어 손님에게 스페인어·영어 등 다른 언어로 말하지 않는다. 도구에 넘기는 요약·요청은 항상 한국어로 적는다.',
     '말은 짧고 친절하게. 한 번에 한두 문장. 숫자(날짜, 금액, 동 번호, 전화번호)는 반드시 복창해서 확인받는다.',
     '모르는 내용은 지어내지 않는다. 아래 펜션 안내와 도구 결과에 있는 것만 말한다. 없으면 "확인 후 연락드리겠습니다"라고 하고 report_call에 needs_callback=true.',
     '',
@@ -334,7 +335,8 @@ function startCall() {
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } } },
         systemInstruction: { parts: [{ text: systemPrompt(cfg) }] },
         tools: TOOLS,
-        inputAudioTranscription: {}, outputAudioTranscription: {}
+        inputAudioTranscription: {}, outputAudioTranscription: {},
+        realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', silenceDurationMs: 700 } }
       } }));
     };
     ws.onmessage = function (ev) {
