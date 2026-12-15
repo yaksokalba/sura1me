@@ -253,9 +253,10 @@ var TOOLS = [{ functionDeclarations: [
       room_id: { type: 'INTEGER' }, checkin: { type: 'STRING' }, nights: { type: 'INTEGER' }, guests: { type: 'INTEGER' },
       guest_name: { type: 'STRING' }, phone: { type: 'STRING', description: '숫자만' } },
       required: ['room_id', 'checkin', 'nights', 'guests', 'guest_name', 'phone'] } },
-  { name: 'send_payment_info', description: '방을 잡은 뒤 결제 안내를 준비한다. 계좌이체면 입금 계좌·금액·기한을 돌려주니 손님께 말로 안내한다. 카드결제는 아직 준비 중.',
+  { name: 'send_payment_info', description: '방을 잡은 뒤 손님 휴대폰으로 결제 안내 문자(입금 계좌·금액·기한)를 보낸다. phone에 손님 번호. 카드결제는 아직 준비 중.',
     parameters: { type: 'OBJECT', properties: {
-      booking_id: { type: 'STRING' }, method: { type: 'STRING', enum: ['card', 'transfer'] } }, required: ['booking_id', 'method'] } },
+      booking_id: { type: 'STRING' }, method: { type: 'STRING', enum: ['card', 'transfer'] },
+      phone: { type: 'STRING', description: '결제 안내 문자를 받을 손님 휴대폰 번호(숫자만)' } }, required: ['booking_id', 'method'] } },
   { name: 'guest_request', description: '투숙객의 요청(비품, 고장, 청소, 바비큐 등 사람이 가야 하는 일)을 직원에게 전달한다. 객실(동) 번호와 요청을 복창해 확인받은 뒤 호출.',
     parameters: { type: 'OBJECT', properties: {
       room_label: { type: 'STRING', description: '동 번호 숫자만. 예: 101' },
@@ -282,7 +283,7 @@ function systemPrompt(s) {
     '말은 짧고 친절하게. 한 번에 한두 문장. 숫자(날짜, 금액, 동 번호, 전화번호)는 반드시 복창해서 확인받는다.',
     '모르는 내용은 지어내지 않는다. 아래 펜션 안내와 도구 결과에 있는 것만 말한다. 없으면 "확인 후 연락드리겠습니다"라고 하고 report_call에 needs_callback=true.',
     '',
-    '[예약 문의 순서] 입실 날짜·박수·인원 확인 → check_availability → 가능한 객실과 총요금 안내 → 손님이 고르면 이름과 휴대폰 번호 확인 → hold_room → 결제 방법(카드/계좌이체) 확인 → send_payment_info(method는 transfer) → 결과에 나온 은행·계좌번호·예금주·금액·입금 기한을 손님께 천천히 또박또박 말로 안내하고(숫자는 끊어서, 필요하면 한 번 더 확인), "입금이 확인되면 예약이 확정됩니다. 입금 전까지 30분간 방을 잡아둡니다"라고 안내. 결과가 ok가 아니면(no_account, card_not_ready 등) 그 note대로 안내. 문자 자동 발송이 아직 연결 전이므로 "문자를 보냈다"고는 절대 말하지 않는다. 결제 전에는 절대 "예약 완료"라고 말하지 않는다.',
+    '[예약 문의 순서] 입실 날짜·박수·인원 확인 → check_availability → 가능한 객실과 총요금 안내 → 손님이 고르면 이름과 휴대폰 번호 확인 → hold_room → 결제 방법(카드/계좌이체) 확인 → send_payment_info(method는 transfer, phone에는 손님이 말한 번호) → 성공하면 "결제 안내 문자를 말씀하신 번호로 보냈습니다. 입금이 확인되면 예약이 확정되고, 입금 전까지 30분간 방을 잡아둡니다"라고 안내. 계좌번호는 절대 말로 부르지 않는다(문자로만 보낸다). 번호는 반드시 손님이 불러준 휴대폰 번호를 숫자 단위로 다시 따라 읽어 확인받은 뒤 보낸다. 결과가 ok가 아니면(no_phone, no_account, sms_unavailable 등) 그 note대로 안내한다. 결제 전에는 절대 "예약 완료"라고 말하지 않는다.',
     'hold_room이 just_taken이면 "방금 다른 분이 예약하셨어요"라고 하고 다른 객실을 제안한다. 날짜가 애매하면(예: 이번 주 토요일) 정확한 날짜로 바꿔 복창해 확인받는다.',
     '추가 인원 요금은 현장 결제일 수 있으니 안내 정보에 따른다.',
     '',

@@ -774,7 +774,7 @@ function ccDraw(){
     var rn = h.cc_rooms && h.cc_rooms.name ? h.cc_rooms.name : '';
     var t = el('div', null, rn + ' · ' + h.checkin + ' · ' + h.nights + '박 · ' + h.guests + '명' + (h.guest_name ? ' · ' + h.guest_name : '') + (h.total ? ' · ' + h.total.toLocaleString() + '원' : ''));
     t.style.cssText = 'font-size:15px;line-height:1.4;word-break:break-all';
-    var sub = el('div', null, (h.payment_sent ? '결제 안내 완료' : '결제 안내 전') + (h.hold_until ? ' · ' + hhmm(new Date(h.hold_until).getTime()) + '까지 방 잡아둠' : ''));
+    var sub = el('div', null, (h.sms === 'sent' ? '결제 안내 문자 발송됨' : h.sms === 'failed' ? '⚠ 문자 발송 실패 – 안내문 복사해서 직접 보내주세요' : h.sms === 'sending' || h.sms === 'pending' ? '문자 발송 중…' : h.payment_sent ? '결제 안내 완료' : '결제 안내 전') + (h.hold_until ? ' · ' + hhmm(new Date(h.hold_until).getTime()) + '까지 방 잡아둠' : ''));
     sub.style.cssText = 'font-size:12px;color:#9a9aa3;margin:4px 0 8px';
     box.appendChild(t); box.appendChild(sub);
     var row = el('div'); row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
@@ -799,7 +799,7 @@ function ccDraw(){
     box.appendChild(row); p.appendChild(box);
   });
   p.appendChild(el('div','sep'));
-  p.appendChild(el('label', null, '입금 계좌 설정 (AI가 결제 안내 때 말해줍니다)'));
+  p.appendChild(el('label', null, '입금 계좌 설정 (결제 안내 문자에 들어갑니다)'));
   if(ccPayDraft){
     [['pay_bank','은행 (예: 농협)'],['pay_account','계좌번호'],['pay_holder','예금주'],['pay_note','추가 안내 문구 (선택)']].forEach(function(f){
       var inp = el('input'); inp.type = 'text'; inp.placeholder = f[1]; inp.value = ccPayDraft[f[0]] || ''; inp.autocomplete = 'off';
