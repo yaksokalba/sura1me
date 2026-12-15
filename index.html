@@ -103,6 +103,7 @@
 <header>
   <h1 id="title">Hey Bell</h1>
   <span class="dot" id="dot" title="연결 상태"></span>
+  <button class="gear" id="ccb" hidden>콜센터</button>
   <button class="gear" id="admin" hidden>관리</button>
   <button class="gear" id="gear" hidden>설정</button>
 </header>
@@ -218,6 +219,8 @@ function connect(){
   channel.on('broadcast', { event:'msg' },  function(m){ onMsg(m.payload || {}); });
   channel.on('broadcast', { event:'config' }, function(){ fetchConfig(); });
   channel.on('broadcast', { event:'kick' }, function(m){ onKick((m.payload || {}).name); });
+  channel.on('broadcast', { event:'cc' }, function(m){ ccOnNew(m.payload || {}); });
+  channel.on('broadcast', { event:'cc_ack' }, function(m){ ccOnAck(m.payload || {}); });
   channel.on('presence', { event:'sync' }, readPresence);
   channel.subscribe(function(status){ setStatus(status === 'SUBSCRIBED'); if(status === 'SUBSCRIBED') trackStaff(); });
 }
@@ -683,6 +686,106 @@ function fetchConfig(){
     }
   });
 }
+
+/* ===== 콜센터 (AI 전화 문자 기록 · 예약폰/투숙객폰 정하기) — 카운터를 켠 사람이 사장 ===== */
+var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
+var ccOpen = false, ccMsgs = [], ccPhones = [];
+function ccDone(){ try{ return JSON.parse(store.get('ccdone:' + code) || '[]'); }catch(e){ return []; } }
+function ccMarkDone(id){ var d = ccDone(); if(d.indexOf(id) < 0) d.push(id); store.set('ccdone:' + code, JSON.stringify(d.slice(-300))); }
+function ccPost(body){
+  body.code = code; body.admin = ccPw;
+  return fetch(SUPABASE_URL + '/functions/v1/cc-api', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); })
+    .catch(function(){ return { status:0, data:{} }; });
+}
+function ccOnNew(m){
+  if(mode !== 'counter') return;
+  toast((m.kind === 'req' ? '투숙객 요청' : '예약·문의') + '이 들어왔습니다 (콜센터 버튼)');
+  try{ chime(); }catch(e){}
+  if(ccPw && ccOpen) ccLoad();
+}
+function ccOnAck(m){
+  if(!ccOpen) return;
+  ccMsgs.forEach(function(x){ if(x.id === m.id) x.acked_by = m.by; });
+  ccDraw();
+}
+function ccLoad(){
+  ccPost({ action:'cc_log' }).then(function(r){
+    if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; ccDraw(); }
+    else if(r.status === 403 || r.status === 429){ ccPw = ''; toast(r.status === 429 ? '비밀번호를 여러 번 틀려 잠시 막혔습니다' : '관리자 비밀번호가 맞지 않습니다'); ccLogin(); }
+  });
+  ccPost({ action:'cc_phones' }).then(function(r){
+    if(r.status === 200 && r.data.phones){ ccPhones = r.data.phones; ccDraw(); }
+  });
+}
+function ccLogin(){
+  ccOpen = true; inAdmin = true; onMain = true;
+  var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  var p = el('div','panel');
+  p.appendChild(el('h2', null, '콜센터 기록'));
+  p.appendChild(el('p','hint','관리자 비밀번호를 입력하면 오늘의 문자 기록과 폰 역할을 볼 수 있습니다'));
+  var pw = el('input'); pw.type = 'password'; pw.placeholder = '관리자 비밀번호'; pw.autocomplete = 'off';
+  p.appendChild(pw);
+  var ok = el('button','big','열기');
+  ok.onclick = function(){ if(!pw.value){ toast('비밀번호를 입력해주세요'); return; } ccPw = pw.value; ccShow(); };
+  var bk = el('button','big alt','닫기'); bk.onclick = ccClose;
+  p.appendChild(ok); p.appendChild(bk); main.appendChild(p);
+}
+function ccClose(){ ccOpen = false; inAdmin = false; onMain = true; renderCounter(); }
+function ccShow(){
+  ccOpen = true; inAdmin = true; onMain = true;
+  ccMsgs = []; ccPhones = []; ccDraw(); ccLoad();
+}
+function ccDraw(){
+  if(!ccOpen || !ccPw) return;
+  var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  var p = el('div','panel');
+  p.appendChild(el('h2', null, '콜센터 기록'));
+  p.appendChild(el('label', null, '폰 역할 (이름을 눌러 바꿉니다)'));
+  if(!ccPhones.length) p.appendChild(el('p','hint','직원이 헤이콜에서 이름을 적고 시작하면 여기에 나타납니다'));
+  ccPhones.forEach(function(ph){
+    var row = el('div'); row.style.cssText = 'display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap';
+    var nm = el('span', null, ph.name + (ph.count > 1 ? ' (' + ph.count + '대)' : '')); nm.style.flex = '1';
+    row.appendChild(nm);
+    [['reserve','예약폰'],['guest','투숙객폰']].forEach(function(o){
+      var on = (ph.role || 'guest') === o[0];
+      var b = el('button','chip' + (on ? ' sel' : ''), o[1]);
+      b.onclick = function(){
+        ccPost({ action:'cc_setrole', name:ph.name, role:o[0] }).then(function(r){
+          if(r.status === 200){ ph.role = o[0]; ccDraw(); toast(ph.name + ' → ' + o[1]); } else toast('실패 – 다시 시도해주세요');
+        });
+      };
+      row.appendChild(b);
+    });
+    p.appendChild(row);
+  });
+  p.appendChild(el('p','hint','역할을 정하지 않은 폰은 투숙객폰으로 처리됩니다 · 예약폰은 예약·문의도 한 번 받습니다'));
+  p.appendChild(el('div','sep'));
+  p.appendChild(el('label', null, '문자 기록 (최근 7일)'));
+  var done = ccDone();
+  if(!ccMsgs.length) p.appendChild(el('p','hint','아직 기록이 없습니다'));
+  ccMsgs.forEach(function(m){
+    var fresh = done.indexOf(m.id) < 0;
+    var box = el('div'); box.style.cssText = 'border:2px solid ' + (fresh ? '#f5a623' : '#2c2c32') + ';border-radius:12px;padding:10px 12px;margin:8px 0;background:#1c1c21';
+    var d = new Date(m.created_at);
+    var head = el('div', null, (d.getMonth()+1) + '/' + d.getDate() + ' ' + hhmm(d.getTime()) + ' · ' + (m.kind === 'req' ? '투숙객 요청' : '예약·문의'));
+    head.style.cssText = 'font-size:12px;color:#9a9aa3;margin-bottom:4px';
+    var tx = el('div', null, m.text); tx.style.cssText = 'font-size:16px;line-height:1.4;word-break:break-all';
+    box.appendChild(head); box.appendChild(tx);
+    if(m.acked_by){ var ab = el('div', null, '✔ ' + m.acked_by + ' 님 확인'); ab.style.cssText = 'font-size:13px;color:#34d27b;margin-top:6px'; box.appendChild(ab); }
+    if(fresh){
+      var cb = el('button','chip sel','확인 (알림 지우기)'); cb.style.marginTop = '8px';
+      cb.onclick = function(){ ccMarkDone(m.id); ccDraw(); };
+      box.appendChild(cb);
+    }
+    p.appendChild(box);
+  });
+  var rf = el('button','big alt','새로고침'); rf.onclick = ccLoad;
+  var bk = el('button','big alt','닫기'); bk.onclick = function(){ ccClose(); };
+  p.appendChild(rf); p.appendChild(bk);
+  main.appendChild(p);
+}
+$('ccb').onclick = function(){ if(mode !== 'counter') return; if(ccPw) ccShow(); else ccLogin(); };
 
 /* ===== 관리자 설정 화면 (카운터에서만) ===== */
 function closeAdmin(){
@@ -1204,7 +1307,7 @@ function runTitle(){
 function openRunning(){
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter');
   runTitle();
   if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); fetchStaff(); } else renderStaff();
 }
@@ -1483,7 +1586,7 @@ function renderSetup(){
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   $('title').textContent = 'Hey Bell';
   $('gear').hidden = true;
-  $('admin').hidden = true;
+  $('admin').hidden = true; $('ccb').hidden = true;
   var s = el('div','screen');
   s.appendChild(el('label', null, '매장 코드 (가게를 만든 사장님이 정한 코드)'));
   var ci = el('input'); ci.type = 'text'; ci.value = code; ci.placeholder = '예: myshop-2580';
@@ -1753,7 +1856,7 @@ function start(){
   if(!mode || !code){ if(shops.length) renderShops(); else if(code) renderSetup(); else renderWelcome(); return; }
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter');
   runTitle();
   loadCachedConfig();                 // 인터넷이 느려도 마지막 설정으로 바로 표시
   presStaff = {}; srvStaff = []; staffList = {};
