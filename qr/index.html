@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#1d6fe8">
-<title>Guest Request</title>
+<title>Guest</title>
 <style>
 :root{--bg:#f4f6fa;--card:#fff;--tx:#161a22;--sub:#667085;--line:#e3e7ee;--pri:#1d6fe8;--priTx:#fff;--ok:#12a150;--warn:#b54708;--bub:#e8f0fe}
 @media (prefers-color-scheme:dark){:root{--bg:#121318;--card:#1c1e26;--tx:#f1f3f7;--sub:#9aa3b2;--line:#2c303b;--pri:#4b8df8;--priTx:#0b1220;--ok:#35c978;--warn:#f0a35e;--bub:#1f2a40}}
@@ -73,245 +73,204 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px
 (function(){
 'use strict';
 var API = 'https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/cc-api';
-var KEY = 'sb_publishable_UDWYubPvAHkeu8K8UysHjg__W1zz6v-';   // 공개용 키 (카운터·연습장과 같은 값)
+var KEY = 'sb_publishable_UDWYubPvAHkeu8K8UysHjg__W1zz6v-';   // 공개용 키
 var q = new URLSearchParams(location.search);
 var CODE = (q.get('c') || '').toLowerCase().slice(0, 40);
 var TOKEN = (q.get('t') || '').slice(0, 40);
 
 var T = {
-  ko:{read:'읽음',chat:'💬 직원과 채팅',chatBack:'← 뒤로',staff:'직원',chatPh:'메시지를 입력하세요',chatSend:'보내기',chatEmpty:'궁금한 점을 물어보세요. 직원이 확인하면 여기에 답이 옵니다.',chatNote:'이 화면을 열어 두면 답이 바로 나타납니다.',greet:'무엇을 도와드릴까요?',pick:'필요한 것을 선택하세요',memo:'기타 요청 (선택)',memoNote:'입력한 말 그대로 직원에게 전달됩니다.',send:'요청하기',sending:'보내는 중…',
-      recv:'접수되었습니다',recvSub:'직원이 확인하는 중입니다.',acked:'확인했습니다',ackedBy:'{n}님이 확인했습니다.',another:'추가 요청하기',
-      many:'요청이 너무 많습니다. 몇 분 뒤 다시 시도해 주세요.',net:'전송하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',bad:'이 QR은 사용할 수 없습니다. 직원에게 문의해 주세요.',
-      nostaff:'급하시면 프런트로 전화해 주세요.',add:'선택',qty:'개',loading:'불러오는 중…',last:'이전 요청'},
-  en:{read:'Read',chat:'💬 Chat with staff',chatBack:'← Back',staff:'Staff',chatPh:'Type a message',chatSend:'Send',chatEmpty:'Ask us anything. Replies will appear here.',chatNote:'Keep this page open to see replies right away.',greet:'How can we help you?',pick:'Select what you need',memo:'Other requests (optional)',memoNote:'Your note is passed to staff exactly as written.',send:'Send request',sending:'Sending…',
-      recv:'Request received',recvSub:'Our staff is checking it now.',acked:'Confirmed',ackedBy:'{n} has seen your request.',another:'Make another request',
-      many:'Too many requests. Please try again in a few minutes.',net:'Could not send. Please check your connection and try again.',bad:'This QR code is not available. Please ask our staff.',
-      nostaff:'If it is urgent, please call the front desk.',add:'Select',qty:'',loading:'Loading…',last:'Previous request'},
-  ja:{read:'既読',chat:'💬 スタッフとチャット',chatBack:'← 戻る',staff:'スタッフ',chatPh:'メッセージを入力',chatSend:'送信',chatEmpty:'ご質問をどうぞ。返信はここに表示されます。',chatNote:'このページを開いたままにすると返信がすぐ表示されます。',greet:'何かお手伝いしましょうか？',pick:'必要なものを選んでください',memo:'その他のご要望（任意）',memoNote:'入力された内容はそのままスタッフに伝わります。',send:'リクエストを送る',sending:'送信中…',
-      recv:'受け付けました',recvSub:'スタッフが確認しています。',acked:'確認しました',ackedBy:'{n}さんが確認しました。',another:'続けて依頼する',
-      many:'リクエストが多すぎます。数分後にもう一度お試しください。',net:'送信できませんでした。接続を確認してもう一度お試しください。',bad:'このQRコードは使用できません。スタッフにお尋ねください。',
-      nostaff:'お急ぎの場合はフロントにお電話ください。',add:'選択',qty:'',loading:'読み込み中…',last:'前回のリクエスト'},
-  zh:{read:'已读',chat:'💬 与工作人员聊天',chatBack:'← 返回',staff:'工作人员',chatPh:'请输入消息',chatSend:'发送',chatEmpty:'有问题请随时提问，回复会显示在这里。',chatNote:'保持此页面打开即可立即看到回复。',greet:'请问需要什么帮助？',pick:'请选择您需要的物品',memo:'其他需求（可选）',memoNote:'您的留言将按原文转达给工作人员。',send:'发送请求',sending:'发送中…',
-      recv:'已收到请求',recvSub:'工作人员正在确认。',acked:'已确认',ackedBy:'{n} 已确认您的请求。',another:'再提交一个请求',
-      many:'请求过多，请几分钟后重试。',net:'发送失败，请检查网络后重试。',bad:'此二维码无法使用，请联系工作人员。',
-      nostaff:'如果着急，请致电前台。',add:'选择',qty:'',loading:'加载中…',last:'上一个请求'}
+  ko:{greet:'무엇을 도와드릴까요?',voice:'🎙 직원에게 말하기',ai:'🤖 AI에게 물어보기',listening:'듣는 중… 말씀하세요 (누르면 끝)',ph:'말씀하신 내용이 여기에 나옵니다. 글로 써도 됩니다.',send:'직원에게 보내기',
+      sent:'직원에게 전달했습니다',sentSub:'직원이 확인하는 중입니다.',acked:'확인했습니다',ackedBy:'{n}님이 확인했습니다.',another:'다시 말하기',net:'전송하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',bad:'이 QR은 사용할 수 없습니다. 직원에게 문의해 주세요.',
+      nosr:'이 브라우저는 음성 인식을 지원하지 않습니다. 글로 써서 보내 주세요.',mic:'마이크 사용을 허용해 주세요.',
+      aiTitle:'AI 도우미',pwHint:'숙소에서 알려드린 비밀번호를 입력해 주세요.',pwPh:'비밀번호',enter:'확인',wrong:'비밀번호가 맞지 않습니다.',locked:'여러 번 틀려 잠시 막혔습니다. 잠시 후 다시 시도해 주세요.',off:'지금은 AI를 사용할 수 없습니다. 직원에게 말씀해 주세요.',
+      aiPh:'궁금한 점을 입력하거나 말씀하세요',aiSend:'보내기',back:'← 뒤로',thinking:'답변을 만들고 있습니다…',aiNote:'AI는 틀릴 수 있습니다. 급한 일은 직원에게 말하기를 이용해 주세요.'},
+  en:{greet:'How can we help you?',voice:'🎙 Talk to staff',ai:'🤖 Ask AI',listening:'Listening… speak now (tap to stop)',ph:'What you say appears here. You can also type.',send:'Send to staff',
+      sent:'Sent to our staff',sentSub:'Our staff is checking it now.',acked:'Confirmed',ackedBy:'{n} has seen your message.',another:'Speak again',net:'Could not send. Please check your connection and try again.',bad:'This QR code is not available. Please ask our staff.',
+      nosr:'Voice input is not supported in this browser. Please type your message.',mic:'Please allow microphone access.',
+      aiTitle:'AI assistant',pwHint:'Enter the password given by the property.',pwPh:'Password',enter:'OK',wrong:'Wrong password.',locked:'Too many attempts. Please try again later.',off:'AI is not available right now. Please talk to our staff.',
+      aiPh:'Type or speak your question',aiSend:'Send',back:'← Back',thinking:'Thinking…',aiNote:'AI can make mistakes. For urgent matters, please talk to the staff.'},
+  ja:{greet:'何かお手伝いできますか？',voice:'🎙 スタッフに話す',ai:'🤖 AIに質問',listening:'聞いています… 話してください（タップで終了）',ph:'話した内容がここに表示されます。入力もできます。',send:'スタッフに送る',
+      sent:'スタッフに伝えました',sentSub:'スタッフが確認しています。',acked:'確認しました',ackedBy:'{n}さんが確認しました。',another:'もう一度話す',net:'送信できませんでした。接続を確認してもう一度お試しください。',bad:'このQRコードは使用できません。スタッフにお尋ねください。',
+      nosr:'このブラウザは音声入力に対応していません。文字で入力してください。',mic:'マイクの使用を許可してください。',
+      aiTitle:'AIアシスタント',pwHint:'宿からお知らせしたパスワードを入力してください。',pwPh:'パスワード',enter:'OK',wrong:'パスワードが違います。',locked:'何度も間違えたため一時的に制限されています。',off:'現在AIは利用できません。スタッフにお話しください。',
+      aiPh:'質問を入力または話してください',aiSend:'送信',back:'← 戻る',thinking:'回答を作成中…',aiNote:'AIは間違えることがあります。お急ぎの場合はスタッフに話してください。'},
+  zh:{greet:'有什么可以帮您？',voice:'🎙 对工作人员说话',ai:'🤖 询问AI',listening:'正在听… 请说话（点击结束）',ph:'您说的内容会显示在这里，也可以直接输入。',send:'发送给工作人员',
+      sent:'已转达给工作人员',sentSub:'工作人员正在确认。',acked:'已确认',ackedBy:'{n} 已确认您的消息。',another:'再说一次',net:'发送失败，请检查网络后重试。',bad:'此二维码无法使用，请联系工作人员。',
+      nosr:'此浏览器不支持语音输入，请直接输入文字。',mic:'请允许使用麦克风。',
+      aiTitle:'AI助手',pwHint:'请输入住宿方告知的密码。',pwPh:'密码',enter:'确定',wrong:'密码错误。',locked:'尝试次数过多，请稍后再试。',off:'目前无法使用AI，请联系工作人员。',
+      aiPh:'请输入或说出您的问题',aiSend:'发送',back:'← 返回',thinking:'正在生成回答…',aiNote:'AI可能出错。紧急情况请直接对工作人员说话。'}
 };
 var LN = {ko:'한국어',en:'English',ja:'日本語',zh:'中文'};
+var SRL = {ko:'ko-KR',en:'en-US',ja:'ja-JP',zh:'zh-CN'};
 
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+function ssGet(k){ try{ return sessionStorage.getItem(k); }catch(e){ return null; } }
+function ssSet(k,v){ try{ sessionStorage.setItem(k,v); }catch(e){} }
 function detect(){
   var s = lsGet('qr:lang'); if(s && T[s]) return s;
   var l = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
-  for(var i=0;i<l.length;i++){
-    var c = String(l[i]).toLowerCase().slice(0,2);
-    if(c==='ko'||c==='ja'||c==='zh'||c==='en') return c;
-  }
+  for(var i=0;i<l.length;i++){ var c = String(l[i]).toLowerCase().slice(0,2); if(T[c]) return c; }
   return 'en';
 }
 var lang = detect();
-var info = null, qty = {}, sel = {}, memo = '', sending = false, errMsg = '', status = null, poll = null;
-var chatEls = {};
-var view = 'main', chatLast = 0, chatPoll = null, chatBusy = false, chatAct = 0, chatErr = '';
+var info = null, view = 'main', errMsg = '';
+var vtext = '', listening = false, rec = null, sending = false, sentId = '', status = null, poll = null;
+var aiPw = ssGet('qr:aipw') || '', aiOk = false, aiLog = [], aiBusy = false, aiErr = '', aiInput = '';
 var app = document.getElementById('app');
 
 function t(k){ return T[lang][k]; }
-function nameOf(it){ return it.n[lang] || it.n.en || it.n.ko; }
-function koName(it){ return it.n.ko; }
 function h(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
 function api(body){
-  body.code = CODE; body.t = TOKEN;
+  body.code = CODE; body.t = TOKEN; body.lang = lang;
   return fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Authorization:'Bearer '+KEY},body:JSON.stringify(body)})
     .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ return {s:r.status,d:j}; }); })
     .catch(function(){ return {s:0,d:{}}; });
 }
-function count(){
-  var n=0; if(!info) return 0;
-  info.items.forEach(function(it){ if(it.kind==='one'){ if(sel[it.key]) n++; } else if(qty[it.key]>0) n++; });
-  return n;
+function stopPoll(){ if(poll){ clearInterval(poll); poll = null; } }
+function startPoll(){
+  stopPoll();
+  poll = setInterval(function(){
+    if(document.hidden || !sentId || !status || status.acked) return;
+    api({action:'qr_status', id:sentId}).then(function(r){
+      if(r.s===200 && r.d.found && r.d.acked){ status = {acked:true, by:r.d.by}; stopPoll(); if(view==='main') render(); }
+    });
+  }, 4000);
+}
+function listen(onText, onEnd){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ onEnd('', true); return; }
+  try{ if(rec) rec.abort(); }catch(e){}
+  var r = new SR(), got = '';
+  r.lang = SRL[lang] || 'en-US'; r.interimResults = true; r.continuous = false; rec = r; listening = true;
+  r.onresult = function(e){ var s=''; for(var i=0;i<e.results.length;i++) s += e.results[i][0].transcript; got = s; onText(s); };
+  r.onerror = function(e){ if(e.error==='not-allowed' || e.error==='service-not-allowed') errMsg = t('mic'); };
+  r.onend = function(){ if(rec===r) rec = null; listening = false; onEnd(got.trim(), false); };
+  try{ r.start(); }catch(e){ listening = false; onEnd('', false); }
+}
+function langBar(){
+  var l = h('div','langs');
+  Object.keys(LN).forEach(function(k){
+    var b = h('button', k===lang ? 'on' : '', LN[k]);
+    b.onclick = function(){ lang = k; lsSet('qr:lang', k); render(); };
+    l.appendChild(b);
+  });
+  return l;
+}
+function topBar(){
+  var top = h('div','top'), L = h('div');
+  L.appendChild(h('div','shop', info ? info.shop : '')); L.appendChild(h('div','room', info ? info.room : ''));
+  top.appendChild(L); top.appendChild(langBar()); return top;
 }
 function render(){
-  if(view==='chat'){ renderChat(); return; }
-  app.textContent='';
-  document.documentElement.lang = lang;
-  var top = h('div','top'), L = h('div');
-  L.appendChild(h('div','shop',info.shop)); L.appendChild(h('div','room',info.room));
-  var lg = h('div','langs');
-  Object.keys(LN).forEach(function(k){
-    var b = h('button',k===lang?'on':'',LN[k]);
-    b.onclick = function(){ lang=k; lsSet('qr:lang',k); render(); };
-    lg.appendChild(b);
-  });
-  top.appendChild(L); top.appendChild(lg); app.appendChild(top);
-  var cbt = h('button','chatbtn',t('chat')); cbt.onclick = openChat; app.appendChild(cbt);
-
-  if(status) app.appendChild(statusCard());
-  if(status && !status.compose){
-    var an = h('button','ghost',t('another')); an.onclick=function(){ status.compose=true; render(); }; app.appendChild(an);
-    if(!status.compose) return;
+  if(view==='ai'){ renderAi(); return; }
+  app.textContent = '';
+  if(!info){ app.appendChild(h('div','center', errMsg || '…')); return; }
+  app.appendChild(topBar());
+  app.appendChild(h('div','bub', t('greet')));
+  if(errMsg) app.appendChild(h('div','msg err', errMsg));
+  var vb = h('button','send', listening ? t('listening') : t('voice'));
+  vb.onclick = function(){
+    errMsg = '';
+    if(listening){ try{ rec.stop(); }catch(e){} return; }
+    status = null; sentId = ''; stopPoll();
+    listen(function(s){ vtext = s; var ta = document.getElementById('vt'); if(ta) ta.value = s; },
+      function(txt, unsup){ if(unsup) errMsg = t('nosr'); else if(txt) vtext = txt; render(); });
+    render();
+  };
+  app.appendChild(vb);
+  if(!status){
+    var ta = h('textarea'); ta.id = 'vt'; ta.rows = 3; ta.placeholder = t('ph'); ta.value = vtext; ta.style.marginTop = '12px'; ta.maxLength = 300;
+    ta.oninput = function(){ vtext = ta.value; sb.disabled = !vtext.trim() || sending; };
+    app.appendChild(ta);
+    var sb = h('button','ghost', t('send')); sb.style.marginTop = '8px'; sb.disabled = !vtext.trim() || sending;
+    sb.onclick = function(){
+      var txt = vtext.trim(); if(!txt || sending) return;
+      sending = true; errMsg = ''; sb.disabled = true;
+      api({action:'qr_voice', text:txt}).then(function(r){
+        sending = false;
+        if(r.s===200 && r.d.ok){ sentId = r.d.id; status = {acked:false, by:''}; vtext = ''; startPoll(); }
+        else errMsg = (r.s===403) ? t('bad') : t('net');
+        render();
+      });
+    };
+    app.appendChild(sb);
+  } else {
+    var st = h('div','status' + (status.acked ? ' ack' : ''));
+    st.style.marginTop = '12px';
+    var tt = h('div','t'); tt.appendChild(h('span','dot')); tt.appendChild(h('span', null, status.acked ? t('acked') : t('sent')));
+    st.appendChild(tt);
+    st.appendChild(h('div','s', status.acked ? t('ackedBy').replace('{n}', status.by || '') : t('sentSub')));
+    app.appendChild(st);
+    var again = h('button','ghost', t('another')); again.onclick = function(){ status = null; sentId = ''; stopPoll(); render(); };
+    app.appendChild(again);
   }
-  app.appendChild(h('div','bub',t('greet')));
-  if(errMsg){ app.appendChild(h('div','msg err',errMsg)); }
-
-  var card = h('div','card'); card.appendChild(h('h3',null,t('pick')));
-  info.items.forEach(function(it){
-    var row = h('div','row'); row.appendChild(h('div','nm',nameOf(it)));
-    if(it.kind==='one'){
-      var tg = h('button','tog'+(sel[it.key]?' on':''),sel[it.key]?'✓':t('add'));
-      tg.onclick=function(){ sel[it.key]=!sel[it.key]; render(); };
-      row.appendChild(tg);
-    }else{
-      var st = h('div','step'), n = qty[it.key]||0;
-      var mi = h('button',null,'−'), nn = h('span','n'+(n?'':' z'),String(n)), pl = h('button',null,'+');
-      mi.setAttribute('aria-label','-'); pl.setAttribute('aria-label','+');
-      mi.onclick=function(){ if((qty[it.key]||0)>0){ qty[it.key]--; render(); } };
-      pl.onclick=function(){ if((qty[it.key]||0)<it.max){ qty[it.key]=(qty[it.key]||0)+1; render(); } };
-      st.appendChild(mi); st.appendChild(nn); st.appendChild(pl); row.appendChild(st);
+  if(info.ai_on){
+    var ab = h('button','chatbtn', t('ai')); ab.style.marginTop = '14px';
+    ab.onclick = function(){ view = 'ai'; aiErr = ''; render(); };
+    app.appendChild(ab);
+  }
+}
+function renderAi(){
+  app.textContent = '';
+  var tp = h('div','ch-top'); var bk = h('button', null, t('back')); bk.onclick = function(){ view = 'main'; render(); };
+  tp.appendChild(bk); tp.appendChild(h('div','room', t('aiTitle'))); app.appendChild(tp);
+  if(!aiOk){
+    app.appendChild(h('div','hint', t('pwHint')));
+    var pw = h('input'); pw.type = 'password'; pw.placeholder = t('pwPh'); pw.autocomplete = 'off'; pw.maxLength = 20; pw.value = aiPw;
+    pw.style.cssText = 'width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:18px;background:var(--bg);color:var(--tx)';
+    app.appendChild(pw);
+    if(aiErr) app.appendChild(h('div','msg err', aiErr));
+    var ok = h('button','send', t('enter')); ok.style.marginTop = '10px';
+    function tryPw(){
+      aiPw = pw.value.trim(); if(!aiPw) return; ok.disabled = true;
+      api({action:'qr_ai', pw:aiPw, q:''}).then(function(r){
+        if(r.s===200){ aiOk = true; ssSet('qr:aipw', aiPw); aiErr = ''; }
+        else { aiErr = r.d.error==='locked' ? t('locked') : r.d.error==='ai_off' ? t('off') : r.d.error==='pw' ? t('wrong') : t('net'); }
+        renderAi();
+      });
     }
-    card.appendChild(row);
-  });
-  app.appendChild(card);
-
-  var mc = h('div','card');
-  mc.appendChild(h('label','l',t('memo')));
-  var ta = h('textarea'); ta.rows=3; ta.maxLength=120; ta.value=memo;
-  ta.oninput=function(){ memo=ta.value; upBtn(); };
-  mc.appendChild(ta); mc.appendChild(h('div','hint',t('memoNote')));
-  app.appendChild(mc);
-
-  var bar = h('div','bar'), inn = h('div','in'), sb = h('button','send');
-  sb.id='sendBtn'; sb.onclick=send; inn.appendChild(sb); bar.appendChild(inn); app.appendChild(bar);
-  upBtn();
-}
-function upBtn(){
-  var b = document.getElementById('sendBtn'); if(!b) return;
-  var n = count(), has = n>0 || memo.trim().length>0;
-  b.disabled = sending || !has;
-  b.textContent = sending ? t('sending') : t('send') + (n ? ' ('+n+')' : '');
-}
-function statusCard(){
-  var c = h('div','status'+(status.acked?' ack':''));
-  var tt = h('div','t'); tt.appendChild(h('span','dot'));
-  tt.appendChild(h('span',null,status.acked?t('acked'):t('recv'))); c.appendChild(tt);
-  c.appendChild(h('div','s',status.acked&&status.by?t('ackedBy').replace('{n}',status.by):(status.acked?'':t('recvSub'))));
-  if(status.summary) c.appendChild(h('div','s',status.summary));
-  if(status.nostaff && !status.acked) c.appendChild(h('div','w',t('nostaff')));
-  return c;
-}
-function summarize(){
-  var p=[]; info.items.forEach(function(it){
-    if(it.kind==='one'){ if(sel[it.key]) p.push(nameOf(it)); }
-    else if(qty[it.key]>0) p.push(nameOf(it)+' ×'+qty[it.key]);
-  });
-  var s = p.join(', '); if(memo.trim()) s += (s?' · ':'')+memo.trim().slice(0,120);
-  return s;
-}
-function send(){
-  if(sending) return;
-  var items=[]; info.items.forEach(function(it){
-    if(it.kind==='one'){ if(sel[it.key]) items.push({key:it.key}); }
-    else if(qty[it.key]>0) items.push({key:it.key,qty:qty[it.key]});
-  });
-  if(!items.length && !memo.trim()) return;
-  sending=true; errMsg=''; upBtn();
-  var sum = summarize();
-  api({action:'qr_request',lang:lang,memo:memo.trim(),items:items}).then(function(r){
-    sending=false;
-    if(r.s===200 && r.d.ok){
-      status={id:r.d.id,acked:false,by:'',summary:sum,nostaff:!r.d.delivered,compose:false};
-      lsSet('qr:last:'+TOKEN,JSON.stringify({id:r.d.id,summary:sum,at:Date.now()}));
-      qty={}; sel={}; memo=''; render(); startPoll();
-    }else{
-      errMsg = r.s===429 ? t('many') : t('net'); render();
-    }
-  });
-}
-function startPoll(){
-  stopPoll(); var started=Date.now();
-  function tick(){
-    if(!status || status.acked){ return; }
-    var age=Date.now()-started; if(age>20*60000) return;
-    if(document.hidden){ poll=setTimeout(tick,5000); return; }
-    api({action:'qr_status',id:status.id}).then(function(r){
-      if(r.s===200 && r.d.acked){ status.acked=true; status.by=r.d.by||''; render(); return; }
-      poll=setTimeout(tick, age>120000?10000:5000);
+    ok.onclick = tryPw; pw.onkeydown = function(e){ if(e.key==='Enter') tryPw(); };
+    app.appendChild(ok);
+    if(aiPw && !aiErr && !aiBusy){ aiBusy = true; setTimeout(function(){ aiBusy = false; tryPw(); }, 0); }
+    return;
+  }
+  var box = h('div'); box.id = 'cl';
+  aiLog.forEach(function(m){ box.appendChild(h('div','cb ' + (m.me ? 'me' : 'st'), m.text)); });
+  if(aiBusy) box.appendChild(h('div','cb st', t('thinking')));
+  app.appendChild(box);
+  if(aiErr) app.appendChild(h('div','msg err', aiErr));
+  app.appendChild(h('div','hint', t('aiNote')));
+  var row = h('div','cin');
+  var ta = h('textarea'); ta.rows = 2; ta.placeholder = t('aiPh'); ta.maxLength = 300; ta.value = aiInput; ta.oninput = function(){ aiInput = ta.value; };
+  var mic = h('button','sb2', '🎙'); mic.style.width = '52px';
+  mic.onclick = function(){
+    if(listening){ try{ rec.stop(); }catch(e){} return; }
+    listen(function(s){ aiInput = s; ta.value = s; }, function(txt, unsup){ if(unsup){ aiErr = t('nosr'); } else if(txt){ aiInput = txt; } renderAi(); });
+  };
+  var sb = h('button','sb2', t('aiSend'));
+  sb.onclick = function(){
+    var qn = aiInput.trim(); if(!qn || aiBusy) return;
+    aiLog.push({me:true, text:qn}); aiInput = ''; aiBusy = true; aiErr = ''; renderAi();
+    api({action:'qr_ai', pw:aiPw, q:qn}).then(function(r){
+      aiBusy = false;
+      if(r.s===200 && r.d.ok) aiLog.push({me:false, text:r.d.a});
+      else if(r.s===403 && r.d.error==='pw'){ aiOk = false; ssSet('qr:aipw',''); aiPw = ''; aiErr = t('wrong'); }
+      else aiErr = r.d.error==='locked' ? t('locked') : r.d.error==='ai_off' ? t('off') : t('net');
+      renderAi();
+      var c = document.getElementById('cl'); if(c) window.scrollTo(0, document.body.scrollHeight);
     });
-  }
-  poll=setTimeout(tick,3000);
+  };
+  row.appendChild(ta); row.appendChild(mic); row.appendChild(sb); app.appendChild(row);
 }
-function stopPoll(){ if(poll){ clearTimeout(poll); poll=null; } }
-document.addEventListener('visibilitychange',function(){ if(!document.hidden && status && !status.acked) startPoll(); });
-
-
-/* ---- 1:1 채팅 (직원은 카운터 화면에서 답함) ---- */
-function openChat(){ view='chat'; chatLast=0; chatErr=''; chatAct=Date.now(); stopPoll(); renderChat(); pollChat(); }
-function closeChat(){ view='main'; stopChatPoll(); render(); if(status && !status.acked) startPoll(); }
-function stopChatPoll(){ if(chatPoll){ clearTimeout(chatPoll); chatPoll=null; } }
-function addBubble(m){
-  var list=document.getElementById('cl'); if(!list) return;
-  var e=list.querySelector('.empty'); if(e) e.remove();
-  var d=h('div','cb '+(m.who==='guest'?'me':'st'));
-  if(m.who!=='guest') d.appendChild(h('div','who',t('staff')));
-  d.appendChild(h('div',null,m.text)); list.appendChild(d); chatEls[m.id]=d;
-  window.scrollTo(0,document.body.scrollHeight);
-}
-function renderChat(){
-  app.textContent=''; document.documentElement.lang=lang;
-  var top=h('div','ch-top'), bk=h('button',null,t('chatBack')); bk.onclick=closeChat;
-  top.appendChild(bk); top.appendChild(h('div','room',info.room)); app.appendChild(top);
-  var list=h('div'); list.id='cl'; list.appendChild(h('div','hint empty',t('chatEmpty'))); app.appendChild(list);
-  app.appendChild(h('div','hint',t('chatNote')));
-  var er=h('div','msg err',''); er.id='cer'; er.style.display='none'; app.appendChild(er);
-  var bar=h('div','bar'), inn=h('div','in cin'), ta=h('textarea'); ta.rows=1; ta.maxLength=300; ta.placeholder=t('chatPh'); ta.id='cta';
-  var sb=h('button','sb2',t('chatSend')); sb.id='csb'; sb.disabled=true;
-  ta.oninput=function(){ sb.disabled=chatBusy||!ta.value.trim(); ta.style.height='auto'; ta.style.height=Math.min(110,ta.scrollHeight)+'px'; };
-  sb.onclick=sendChat; inn.appendChild(ta); inn.appendChild(sb); bar.appendChild(inn); app.appendChild(bar);
-  chatEls={}; chatLast=0;   // 화면을 새로 그렸으니 처음부터 다시 받음
-}
-function setChatErr(m){ var e=document.getElementById('cer'); if(!e) return; e.textContent=m||''; e.style.display=m?'block':'none'; }
-function sendChat(){
-  var ta=document.getElementById('cta'), sb=document.getElementById('csb'); if(!ta||chatBusy) return;
-  var txt=ta.value.trim(); if(!txt) return;
-  chatBusy=true; sb.disabled=true; setChatErr('');
-  api({action:'qr_chat_send',lang:lang,text:txt}).then(function(r){
-    chatBusy=false;
-    if(r.s===200 && r.d.ok){ ta.value=''; ta.style.height='auto'; chatAct=Date.now(); stopChatPoll(); pollChat(); }
-    else{ sb.disabled=false; setChatErr(t('net')); }
-  });
-}
-function pollChat(){
-  if(view!=='chat') return; stopChatPoll();
-  var again=function(){ if(view!=='chat') return; var idle=Date.now()-chatAct>300000; chatPoll=setTimeout(pollChat, document.hidden?10000:(idle?10000:3000)); };
-  if(document.hidden){ again(); return; }
-  api({action:'qr_chat_poll',after:chatLast}).then(function(r){
-    if(view!=='chat') return;
-    if(r.s===200 && r.d.msgs){
-      r.d.msgs.forEach(function(m){ if(m.id>chatLast){ chatLast=m.id; addBubble(m); if(m.who!=='guest') chatAct=Date.now(); } });
-      (r.d.read_ids||[]).forEach(function(id){ var e=chatEls[id]; if(e && !e.querySelector('.rd')) e.appendChild(h('div','rd',t('read'))); });
-    }
-    again();
-  });
-}
-document.addEventListener('visibilitychange',function(){ if(!document.hidden && view==='chat'){ stopChatPoll(); pollChat(); } });
-
-function fail(){
-  app.textContent=''; var d=h('div','center',T[lang].bad); app.appendChild(d);
-}
-function init(){
-  if(!CODE || TOKEN.length<12){ fail(); return; }
+function boot(){
+  if(!CODE || !TOKEN){ errMsg = t('bad'); render(); return; }
   api({action:'qr_info'}).then(function(r){
-    if(r.s!==200 || !r.d.ok){ fail(); return; }
-    info=r.d;
-    try{ document.title = info.shop + ' ' + info.room; }catch(e){}
-    var loc=null; try{ loc=JSON.parse(lsGet('qr:last:'+TOKEN)||'null'); }catch(e){}
-    var ls = r.d.last;
-    if(ls && Date.now()-Date.parse(ls.at) < 3*3600*1000){
-      status={id:ls.id,acked:!!ls.by,by:ls.by||'',summary:(loc&&loc.id===ls.id)?loc.summary:'',nostaff:false,compose:false};
-    }
-    render(); if(status && !status.acked) startPoll();
+    if(r.s===200 && r.d.ok){ info = r.d; render(); }
+    else { errMsg = r.s===403 ? t('bad') : t('net'); render(); }
   });
 }
-init();
+boot();
 })();
 </script>
 </body>
