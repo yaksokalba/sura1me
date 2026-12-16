@@ -878,7 +878,7 @@ function ccDraw(){
   } else p.appendChild(el('p','hint','불러오는 중...'));
   p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, '객실 채팅 (손님 QR 화면 ↔ 카운터)'));
-  p.appendChild(el('p','hint','손님이 QR 화면에서 보낸 글이 여기 카운터에 팝업으로 뜹니다. 카운터에서 답하면 손님 화면에 바로 나타납니다. 새 글은 헤이콜 폰에서도 확인을 누를 때까지 소리·진동으로 알립니다'));
+  p.appendChild(el('p','hint','손님이 QR 화면에서 보낸 글이 여기 카운터에 팝업으로 뜹니다. 카운터에서 답하면 손님 화면에 바로 나타납니다. 새 글은 카운터 화면에서만 알리며, 확인을 누르거나 대화를 열 때까지 소리·진동이 계속됩니다. 읽은 글은 손님 화면에 “읽음”으로 표시됩니다'));
   var chb = el('button','big' + (chatWaiting ? '' : ' alt'), '채팅 열기' + (chatWaiting ? ' · 답 기다리는 글 ' + chatWaiting + '개' : '')); chb.onclick = function(){ chatShow(0); }; p.appendChild(chb);
   p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, '객실 QR 손님 요청'));
@@ -999,6 +999,7 @@ function chatDrawList(){
   var bk = el('button','big alt','뒤로'); bk.onclick = chatBackToCc;
   p.appendChild(rf); p.appendChild(bk); main.appendChild(p);
 }
+var chatEls = {};
 function chatBubble(m){
   var list = document.getElementById('chatlist'); if(!list) return;
   var hint = list.querySelector('.hint'); if(hint) hint.remove();
@@ -1008,7 +1009,7 @@ function chatBubble(m){
   d.textContent = m.text;
   var tm = el('div', null, hhmm(new Date(m.created_at).getTime()) + (!me && m.lang && m.lang !== 'ko' ? ' · ' + m.lang.toUpperCase() : ''));
   tm.style.cssText = 'font-size:11px;opacity:.65;margin-top:3px';
-  d.appendChild(tm); list.appendChild(d);
+  d.appendChild(tm); list.appendChild(d); chatEls[m.id] = d;
   list.scrollTop = list.scrollHeight;
 }
 function chatFetch(){
@@ -1017,10 +1018,13 @@ function chatFetch(){
   ccPost({ action:'cc_chat_get', room_id:rid, after:chatLastId }).then(function(r){
     if(!chatOpen || !chatRoom || chatRoom.room_id !== rid) return;
     if(r.status === 200 && r.data.msgs) r.data.msgs.forEach(function(m){ if(m.id > chatLastId){ chatLastId = m.id; chatBubble(m); } });
+    if(r.status === 200) (r.data.read_ids || []).forEach(function(id){   // 손님이 읽은 내 글에 '읽음'
+      var e = chatEls[id]; if(e && !e.querySelector('.rd')){ var x = el('div', null, '읽음'); x.style.cssText = 'font-size:11px;opacity:.85;text-align:right;margin-top:1px'; e.appendChild(x); }
+    });
   });
 }
 function chatOpenRoom(r){
-  chatRoom = r; chatLastId = 0; chatStop();
+  chatRoom = r; chatLastId = 0; chatEls = {}; chatStop(); chatPopupClose();   // 방을 열면 알람도 끔
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
   p.appendChild(el('h2', null, (r.room || '객실') + ' 채팅'));
