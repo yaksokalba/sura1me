@@ -704,17 +704,55 @@ var chatOpen = false, chatRooms = [], chatWaiting = 0, chatRoom = null, chatLast
 var ccOpen = false, ccMsgs = [], ccPhones = [], ccHolds = [], ccPay = null, ccPayDraft = null;
 function ccDone(){ try{ return JSON.parse(store.get('ccdone:' + code) || '[]'); }catch(e){ return []; } }
 function ccMarkDone(id){ var d = ccDone(); if(d.indexOf(id) < 0) d.push(id); store.set('ccdone:' + code, JSON.stringify(d.slice(-300))); }
-function ccPost(body){
-  body.code = code; body.admin = ccPw;
+/* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 기록 보기·채팅 답장을 비밀번호 없이, 수정(계좌·QR 항목·폰 역할·입금 확인)은 그때마다 비밀번호 */
+var CC_EDIT = { cc_setrole:1, pay:1, cancel:1, cc_paysave:1, cc_qr_get:1, cc_qr_items_save:1, cc_qr_room:1, cc_devrevokeall:1 };
+function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
+function ccReady(){ return !!(ccPw || ccDevTok()); }
+function ccPostRaw(body){
+  body.code = code; var d = ccDevTok(); if(d) body.dev = d; if(ccPw) body.admin = ccPw;
   return fetch(SUPABASE_URL + '/functions/v1/cc-api', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); })
     .catch(function(){ return { status:0, data:{} }; });
+}
+function ccAskPw(){
+  return new Promise(function(resolve){
+    var o = el('div'); o.style.cssText = 'position:fixed;left:0;right:0;top:0;bottom:0;z-index:10000;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px';
+    var b = el('div'); b.style.cssText = 'background:#1c1c21;border:2px solid #3a3a42;border-radius:16px;padding:18px;width:100%;max-width:340px';
+    var t = el('div', null, '수정하려면 관리자 비밀번호가 필요합니다'); t.style.cssText = 'font-size:16px;margin-bottom:10px;line-height:1.4';
+    var pw = el('input'); pw.type = 'password'; pw.placeholder = '관리자 비밀번호'; pw.autocomplete = 'off';
+    var row = el('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+    var ok = el('button','chip sel','확인'), no = el('button','chip','취소');
+    function done(v){ o.remove(); resolve(v); }
+    ok.onclick = function(){ if(!pw.value){ toast('비밀번호를 입력해주세요'); return; } done(pw.value); };
+    no.onclick = function(){ done(''); };
+    pw.onkeydown = function(e){ if(e.key === 'Enter') ok.click(); };
+    row.appendChild(ok); row.appendChild(no); b.appendChild(t); b.appendChild(pw); b.appendChild(row); o.appendChild(b);
+    document.body.appendChild(o); setTimeout(function(){ try{ pw.focus(); }catch(e){} }, 50);
+  });
+}
+function ccPost(body){
+  if(CC_EDIT[body.action] && !ccPw){
+    return ccAskPw().then(function(pw){
+      if(!pw) return { status:0, data:{ cancelled:1 } };
+      ccPw = pw;
+      return ccPostRaw(body).then(function(r){ if(r.status === 403 || r.status === 429) ccAuthFail(r); return r; });
+    });
+  }
+  return ccPostRaw(body).then(function(r){ if((r.status === 403 && (r.data.error === 'device' || r.data.error === 'admin')) || r.status === 429) ccAuthFail(r); return r; });
+}
+var ccAuthT = 0;
+function ccAuthFail(r){
+  if(Date.now() - ccAuthT < 1500) return; ccAuthT = Date.now();
+  if(r.data && r.data.error === 'device'){ store.del('ccdev:' + code); toast('이 기기 등록이 풀렸습니다 – 비밀번호를 한 번 다시 넣어 주세요'); }
+  else { ccPw = ''; toast(r.status === 429 ? '비밀번호를 여러 번 틀려 잠시 막혔습니다' : '관리자 비밀번호가 맞지 않습니다'); }
+  chatOpen = false; qrOpen = false; chatRoom = null; chatStop();
+  setTimeout(function(){ if(!ccDevTok() && !ccPw) ccLogin(); else ccShow(); }, 0);
 }
 function ccOnNew(m){
   if(mode !== 'counter') return;
   toast((m.kind === 'req' ? '투숙객 요청' : '예약·문의') + '이 들어왔습니다 (콜센터 버튼)');
   try{ chime(); }catch(e){}
-  if(ccPw && ccOpen) ccLoad();
+  if(ccReady() && ccOpen) ccLoad();
 }
 function ccOnAck(m){
   if(!ccOpen) return;
@@ -724,7 +762,6 @@ function ccOnAck(m){
 function ccLoad(){
   ccPost({ action:'cc_log' }).then(function(r){
     if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; ccDraw(); }
-    else if(r.status === 403 || r.status === 429){ ccPw = ''; toast(r.status === 429 ? '비밀번호를 여러 번 틀려 잠시 막혔습니다' : '관리자 비밀번호가 맞지 않습니다'); ccLogin(); }
   });
   ccPost({ action:'cc_phones' }).then(function(r){
     if(r.status === 200 && r.data.phones){ ccPhones = r.data.phones; ccDraw(); }
@@ -740,15 +777,23 @@ function ccLoad(){
   });
 }
 function ccLogin(){
+  if(ccReady()){ ccShow(); return; }
   ccOpen = true; inAdmin = true; onMain = true;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
-  p.appendChild(el('h2', null, '콜센터 기록'));
-  p.appendChild(el('p','hint','관리자 비밀번호를 입력하면 오늘의 문자 기록과 폰 역할을 볼 수 있습니다'));
+  p.appendChild(el('h2', null, '이 기기 등록'));
+  p.appendChild(el('p','hint','관리자 비밀번호를 한 번 넣으면 이 폰은 콜센터 기록과 손님 채팅을 비밀번호 없이 열 수 있습니다. 계좌·QR 항목·폰 역할 수정이나 입금 확인을 할 때만 비밀번호를 다시 묻습니다'));
   var pw = el('input'); pw.type = 'password'; pw.placeholder = '관리자 비밀번호'; pw.autocomplete = 'off';
   p.appendChild(pw);
-  var ok = el('button','big','열기');
-  ok.onclick = function(){ if(!pw.value){ toast('비밀번호를 입력해주세요'); return; } ccPw = pw.value; ccShow(); };
+  var ok = el('button','big','이 기기 등록하고 열기');
+  ok.onclick = function(){
+    if(!pw.value){ toast('비밀번호를 입력해주세요'); return; }
+    ccPw = pw.value;
+    ccPostRaw({ action:'cc_devlogin' }).then(function(r){
+      if(r.status === 200 && r.data.dev){ store.set('ccdev:' + code, r.data.dev); ccShow(); }
+      else { ccPw = ''; toast(r.status === 429 ? '비밀번호를 여러 번 틀려 잠시 막혔습니다' : r.status === 403 ? '관리자 비밀번호가 맞지 않습니다' : '등록하지 못했습니다 – 다시 시도해주세요'); }
+    });
+  };
   var bk = el('button','big alt','닫기'); bk.onclick = ccClose;
   p.appendChild(ok); p.appendChild(bk); main.appendChild(p);
 }
@@ -760,7 +805,7 @@ function ccShow(){
   if(chatPending){ var pr = chatPending; chatPending = 0; chatShow(pr); }
 }
 function ccDraw(){
-  if(!ccOpen || !ccPw || qrOpen || chatOpen) return;
+  if(!ccOpen || !ccReady() || qrOpen || chatOpen) return;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
   p.appendChild(el('h2', null, '콜센터 기록'));
@@ -833,7 +878,7 @@ function ccDraw(){
   } else p.appendChild(el('p','hint','불러오는 중...'));
   p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, '객실 채팅 (손님 QR 화면 ↔ 카운터)'));
-  p.appendChild(el('p','hint','손님이 QR 화면에서 보낸 글이 여기 카운터에 팝업으로 뜹니다. 카운터에서 답하면 손님 화면에 바로 나타납니다 (헤이콜 폰은 울리지 않습니다)'));
+  p.appendChild(el('p','hint','손님이 QR 화면에서 보낸 글이 여기 카운터에 팝업으로 뜹니다. 카운터에서 답하면 손님 화면에 바로 나타납니다. 새 글은 헤이콜 폰에서도 확인을 누를 때까지 소리·진동으로 알립니다'));
   var chb = el('button','big' + (chatWaiting ? '' : ' alt'), '채팅 열기' + (chatWaiting ? ' · 답 기다리는 글 ' + chatWaiting + '개' : '')); chb.onclick = function(){ chatShow(0); }; p.appendChild(chb);
   p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, '객실 QR 손님 요청'));
@@ -862,21 +907,44 @@ function ccDraw(){
   var rf = el('button','big alt','새로고침'); rf.onclick = ccLoad;
   var bk = el('button','big alt','닫기'); bk.onclick = function(){ ccClose(); };
   p.appendChild(rf); p.appendChild(bk);
+  p.appendChild(el('div','sep'));
+  p.appendChild(el('p','hint','이 기기는 등록되어 있어 비밀번호 없이 열립니다. 수정할 때만 비밀번호를 묻습니다'));
+  var dv = el('button','chip','이 기기 등록 해제');
+  dv.onclick = function(){
+    if(!confirm('이 기기의 등록을 풀까요? 다음에 열 때 비밀번호가 필요합니다.')) return;
+    ccPostRaw({ action:'cc_devout' }).then(function(){ store.del('ccdev:' + code); ccPw = ''; toast('등록을 풀었습니다'); ccClose(); });
+  };
+  var dvall = el('button','chip','모든 기기 등록 해제');
+  dvall.onclick = function(){
+    if(!confirm('등록된 모든 기기를 풀까요? 모든 폰에서 다시 비밀번호를 넣어야 합니다.')) return;
+    ccPost({ action:'cc_devrevokeall' }).then(function(r){ if(r.status === 200){ store.del('ccdev:' + code); ccPw = ''; toast('모든 기기 등록을 풀었습니다'); ccClose(); } });
+  };
+  var dr = el('div'); dr.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap'; dr.appendChild(dv); dr.appendChild(dvall); p.appendChild(dr);
   main.appendChild(p);
 }
 
 /* ===== 객실 1:1 채팅 (카운터에서만 답함) ===== */
 function chatStop(){ if(chatTimer){ clearInterval(chatTimer); chatTimer = null; } }
-function chatPopupClose(){ var o = document.getElementById('chatpop'); if(o) o.remove(); }
+var chatAlarmT = null, chatAlarmEnd = 0;
+function chatAlarmStop(){ if(chatAlarmT){ clearInterval(chatAlarmT); chatAlarmT = null; } try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){} }
+function chatAlarmStart(){
+  chatAlarmStop(); chatAlarmEnd = Date.now() + 10 * 60000;
+  var tick = function(){
+    if(Date.now() > chatAlarmEnd){ chatAlarmStop(); return; }
+    try{ chime(); }catch(e){}
+    try{ if(navigator.vibrate) navigator.vibrate([500, 250, 500]); }catch(e){}
+  };
+  tick(); chatAlarmT = setInterval(tick, 2500);
+}
+function chatPopupClose(){ chatAlarmStop(); var o = document.getElementById('chatpop'); if(o) o.remove(); }
 function chatOnNew(m){
   if(mode !== 'counter') return;
-  try{ chime(); }catch(e){}
   if(chatOpen){
-    if(chatRoom && m.room_id === chatRoom.room_id) chatFetch(); else chatLoadList();
-    return;
+    if(chatRoom && m.room_id === chatRoom.room_id){ try{ chime(); }catch(e){} chatFetch(); return; }
+    chatLoadList();   // 다른 화면을 보고 있으면 아래 팝업·반복 알람으로 알림
   }
   var rid = m.room_id || 0;
-  if(ccPw){
+  if(ccReady()){
     ccPost({ action:'cc_chat_list' }).then(function(r){
       if(r.status === 200 && r.data.rooms){
         chatRooms = r.data.rooms; chatWaiting = r.data.waiting || 0;
@@ -884,7 +952,7 @@ function chatOnNew(m){
         chatPopup(rid, rm ? rm.room + ' · ' + rm.last : '새 채팅이 왔습니다');
       } else chatPopup(rid, '새 채팅이 왔습니다');
     });
-  } else chatPopup(rid, '새 채팅이 왔습니다 (관리자 비밀번호를 입력하면 내용이 보입니다)');
+  } else chatPopup(rid, '새 채팅이 왔습니다 (이 기기를 등록하면 내용이 바로 보입니다)');
 }
 function chatPopup(rid, text){
   chatPopupClose();
@@ -894,13 +962,13 @@ function chatPopup(rid, text){
   var t = el('div', null, text); t.style.cssText = 'font-size:17px;line-height:1.4;word-break:break-all;margin-bottom:10px';
   var row = el('div'); row.style.cssText = 'display:flex;gap:8px';
   var go = el('button','chip sel','답하기'); go.onclick = function(){ chatPopupClose(); chatShow(rid); };
-  var cx = el('button','chip','닫기'); cx.onclick = chatPopupClose;
+  var cx = el('button','chip','확인 (알림 끄기)'); cx.onclick = chatPopupClose;
   row.appendChild(go); row.appendChild(cx); o.appendChild(h); o.appendChild(t); o.appendChild(row);
-  document.body.appendChild(o);
+  document.body.appendChild(o); chatAlarmStart();
 }
 function chatShow(rid){
   chatPopupClose();
-  if(!ccPw){ chatPending = rid || -1; ccLogin(); return; }
+  if(!ccReady()){ chatPending = rid || -1; ccLogin(); return; }
   chatOpen = true; ccOpen = true; inAdmin = true; onMain = true; chatRoom = null; chatStop();
   if(rid > 0){
     var rm = chatRooms.filter(function(x){ return x.room_id === rid; })[0];
@@ -910,7 +978,6 @@ function chatShow(rid){
 function chatLoadList(){
   ccPost({ action:'cc_chat_list' }).then(function(r){
     if(r.status === 200 && r.data.rooms){ chatRooms = r.data.rooms; chatWaiting = r.data.waiting || 0; if(chatOpen && !chatRoom) chatDrawList(); }
-    else if(r.status === 403 || r.status === 429){ chatOpen = false; ccPw = ''; toast(r.status === 429 ? '비밀번호를 여러 번 틀려 잠시 막혔습니다' : '관리자 비밀번호가 맞지 않습니다'); ccLogin(); }
   });
 }
 function chatBackToCc(){ chatOpen = false; chatRoom = null; chatStop(); ccShow(); }
@@ -993,8 +1060,10 @@ function qrShow(){
   ccPost({ action:'cc_qr_get' }).then(function(r){
     if(r.status === 200 && r.data.items){
       qrData = r.data; qrEdit = { items: JSON.parse(JSON.stringify(r.data.items)), remove: [] }; qrDraw();
+    } else if(r.data && r.data.cancelled){
+      qrOpen = false; ccShow();
     } else if(r.status === 403 || r.status === 429){
-      qrOpen = false; ccPw = ''; toast(r.status === 429 ? '비밀번호를 여러 번 틀려 잠시 막혔습니다' : '관리자 비밀번호가 맞지 않습니다'); ccLogin();
+      /* ccAuthFail 이 처리 */
     } else { toast('불러오지 못했습니다 – 서버 설정이 아직 안 됐을 수 있습니다'); }
   });
 }
@@ -1112,7 +1181,7 @@ function qrDraw(){
   var bk = el('button','big alt','뒤로'); bk.onclick = qrBack; p.appendChild(bk);
   main.appendChild(p);
 }
-$('ccb').onclick = function(){ if(mode !== 'counter') return; if(ccPw) ccShow(); else ccLogin(); };
+$('ccb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) ccShow(); else ccLogin(); };
 
 /* ===== 관리자 설정 화면 (카운터에서만) ===== */
 function closeAdmin(){
