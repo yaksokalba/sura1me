@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1d6fe8">
+<title>Guest Request</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#161a22;--sub:#667085;--line:#e3e7ee;--pri:#1d6fe8;--priTx:#fff;--ok:#12a150;--warn:#b54708;--bub:#e8f0fe}
+@media (prefers-color-scheme:dark){:root{--bg:#121318;--card:#1c1e26;--tx:#f1f3f7;--sub:#9aa3b2;--line:#2c303b;--pri:#4b8df8;--priTx:#0b1220;--ok:#35c978;--warn:#f0a35e;--bub:#1f2a40}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Noto Sans JP","Noto Sans SC",sans-serif}
+.wrap{max-width:520px;margin:0 auto;padding:14px 14px calc(110px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.shop{font-size:15px;color:var(--sub);line-height:1.3}
+.room{font-size:22px;font-weight:700;color:var(--tx)}
+.langs{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.langs button{border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:999px;padding:6px 10px;font-size:13px;cursor:pointer}
+.langs button.on{background:var(--pri);color:var(--priTx);border-color:var(--pri)}
+.bub{background:var(--bub);border-radius:18px 18px 18px 4px;padding:14px 16px;font-size:18px;font-weight:600;margin:6px 0 12px;display:inline-block;max-width:92%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 14px;margin-bottom:12px}
+.card h3{margin:10px 0 2px;font-size:13px;color:var(--sub);font-weight:600}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);min-height:56px}
+.row:last-child{border-bottom:0}
+.nm{font-size:17px;line-height:1.3;word-break:break-word}
+.step{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.step button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font-size:24px;line-height:1;cursor:pointer}
+.step button:active{transform:scale(.95)}
+.step .n{min-width:30px;text-align:center;font-size:20px;font-weight:700}
+.step .n.z{color:var(--sub);font-weight:500}
+.tog{min-width:92px;height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--tx);font-size:15px;font-weight:600;cursor:pointer;padding:0 12px}
+.tog.on{border-color:var(--pri);background:var(--pri);color:var(--priTx)}
+label.l{display:block;font-size:14px;color:var(--sub);margin:12px 0 6px}
+textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;background:var(--bg);color:var(--tx);resize:none;font-family:inherit}
+.hint{font-size:12px;color:var(--sub);margin:6px 0 10px;line-height:1.4}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
+.bar .in{max-width:520px;margin:0 auto}
+.send{width:100%;height:56px;border-radius:16px;border:0;background:var(--pri);color:var(--priTx);font-size:18px;font-weight:700;cursor:pointer}
+.send:disabled{opacity:.4;cursor:default}
+.msg{border-radius:14px;padding:14px 16px;margin-bottom:12px;font-size:16px;line-height:1.45}
+.msg.err{background:#fde8e8;color:#9b1c1c}
+@media (prefers-color-scheme:dark){.msg.err{background:#3a1d1d;color:#ffb4b4}}
+.status{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.status.ack{border-color:var(--ok)}
+.status .t{font-size:17px;font-weight:700;display:flex;gap:8px;align-items:center}
+.status .s{font-size:14px;color:var(--sub);margin-top:6px;line-height:1.4;word-break:break-word}
+.status .w{font-size:14px;color:var(--warn);margin-top:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--pri);animation:p 1.2s infinite}
+.status.ack .dot{background:var(--ok);animation:none}
+@keyframes p{0%,100%{opacity:1}50%{opacity:.25}}
+.ghost{width:100%;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-size:16px;cursor:pointer;margin-bottom:12px}
+.center{text-align:center;color:var(--sub);padding:60px 10px;font-size:16px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="center" id="boot">…</div></div>
+<script>
+(function(){
+'use strict';
+var API = 'https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/cc-api';
+var KEY = 'sb_publishable_UDWYubPvAHkeu8K8UysHjg__W1zz6v-';   // 공개용 키 (카운터·연습장과 같은 값)
+var q = new URLSearchParams(location.search);
+var CODE = (q.get('c') || '').toLowerCase().slice(0, 40);
+var TOKEN = (q.get('t') || '').slice(0, 40);
+
+var T = {
+  ko:{greet:'무엇을 도와드릴까요?',pick:'필요한 것을 선택하세요',memo:'기타 요청 (선택)',memoNote:'입력한 말 그대로 직원에게 전달됩니다.',send:'요청하기',sending:'보내는 중…',
+      recv:'접수되었습니다',recvSub:'직원이 확인하는 중입니다.',acked:'확인했습니다',ackedBy:'{n}님이 확인했습니다.',another:'추가 요청하기',
+      many:'요청이 너무 많습니다. 몇 분 뒤 다시 시도해 주세요.',net:'전송하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',bad:'이 QR은 사용할 수 없습니다. 직원에게 문의해 주세요.',
+      nostaff:'급하시면 프런트로 전화해 주세요.',add:'선택',qty:'개',loading:'불러오는 중…',last:'이전 요청'},
+  en:{greet:'How can we help you?',pick:'Select what you need',memo:'Other requests (optional)',memoNote:'Your note is passed to staff exactly as written.',send:'Send request',sending:'Sending…',
+      recv:'Request received',recvSub:'Our staff is checking it now.',acked:'Confirmed',ackedBy:'{n} has seen your request.',another:'Make another request',
+      many:'Too many requests. Please try again in a few minutes.',net:'Could not send. Please check your connection and try again.',bad:'This QR code is not available. Please ask our staff.',
+      nostaff:'If it is urgent, please call the front desk.',add:'Select',qty:'',loading:'Loading…',last:'Previous request'},
+  ja:{greet:'何かお手伝いしましょうか？',pick:'必要なものを選んでください',memo:'その他のご要望（任意）',memoNote:'入力された内容はそのままスタッフに伝わります。',send:'リクエストを送る',sending:'送信中…',
+      recv:'受け付けました',recvSub:'スタッフが確認しています。',acked:'確認しました',ackedBy:'{n}さんが確認しました。',another:'続けて依頼する',
+      many:'リクエストが多すぎます。数分後にもう一度お試しください。',net:'送信できませんでした。接続を確認してもう一度お試しください。',bad:'このQRコードは使用できません。スタッフにお尋ねください。',
+      nostaff:'お急ぎの場合はフロントにお電話ください。',add:'選択',qty:'',loading:'読み込み中…',last:'前回のリクエスト'},
+  zh:{greet:'请问需要什么帮助？',pick:'请选择您需要的物品',memo:'其他需求（可选）',memoNote:'您的留言将按原文转达给工作人员。',send:'发送请求',sending:'发送中…',
+      recv:'已收到请求',recvSub:'工作人员正在确认。',acked:'已确认',ackedBy:'{n} 已确认您的请求。',another:'再提交一个请求',
+      many:'请求过多，请几分钟后重试。',net:'发送失败，请检查网络后重试。',bad:'此二维码无法使用，请联系工作人员。',
+      nostaff:'如果着急，请致电前台。',add:'选择',qty:'',loading:'加载中…',last:'上一个请求'}
+};
+var LN = {ko:'한국어',en:'English',ja:'日本語',zh:'中文'};
+
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+function detect(){
+  var s = lsGet('qr:lang'); if(s && T[s]) return s;
+  var l = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
+  for(var i=0;i<l.length;i++){
+    var c = String(l[i]).toLowerCase().slice(0,2);
+    if(c==='ko'||c==='ja'||c==='zh'||c==='en') return c;
+  }
+  return 'en';
+}
+var lang = detect();
+var info = null, qty = {}, sel = {}, memo = '', sending = false, errMsg = '', status = null, poll = null;
+var app = document.getElementById('app');
+
+function t(k){ return T[lang][k]; }
+function nameOf(it){ return it.n[lang] || it.n.en || it.n.ko; }
+function koName(it){ return it.n.ko; }
+function h(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function api(body){
+  body.code = CODE; body.t = TOKEN;
+  return fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Authorization:'Bearer '+KEY},body:JSON.stringify(body)})
+    .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ return {s:r.status,d:j}; }); })
+    .catch(function(){ return {s:0,d:{}}; });
+}
+function count(){
+  var n=0; if(!info) return 0;
+  info.items.forEach(function(it){ if(it.kind==='one'){ if(sel[it.key]) n++; } else if(qty[it.key]>0) n++; });
+  return n;
+}
+function render(){
+  app.textContent='';
+  document.documentElement.lang = lang;
+  var top = h('div','top'), L = h('div');
+  L.appendChild(h('div','shop',info.shop)); L.appendChild(h('div','room',info.room));
+  var lg = h('div','langs');
+  Object.keys(LN).forEach(function(k){
+    var b = h('button',k===lang?'on':'',LN[k]);
+    b.onclick = function(){ lang=k; lsSet('qr:lang',k); render(); };
+    lg.appendChild(b);
+  });
+  top.appendChild(L); top.appendChild(lg); app.appendChild(top);
+
+  if(status) app.appendChild(statusCard());
+  if(status && !status.compose){
+    var an = h('button','ghost',t('another')); an.onclick=function(){ status.compose=true; render(); }; app.appendChild(an);
+    if(!status.compose) return;
+  }
+  app.appendChild(h('div','bub',t('greet')));
+  if(errMsg){ app.appendChild(h('div','msg err',errMsg)); }
+
+  var card = h('div','card'); card.appendChild(h('h3',null,t('pick')));
+  info.items.forEach(function(it){
+    var row = h('div','row'); row.appendChild(h('div','nm',nameOf(it)));
+    if(it.kind==='one'){
+      var tg = h('button','tog'+(sel[it.key]?' on':''),sel[it.key]?'✓':t('add'));
+      tg.onclick=function(){ sel[it.key]=!sel[it.key]; render(); };
+      row.appendChild(tg);
+    }else{
+      var st = h('div','step'), n = qty[it.key]||0;
+      var mi = h('button',null,'−'), nn = h('span','n'+(n?'':' z'),String(n)), pl = h('button',null,'+');
+      mi.setAttribute('aria-label','-'); pl.setAttribute('aria-label','+');
+      mi.onclick=function(){ if((qty[it.key]||0)>0){ qty[it.key]--; render(); } };
+      pl.onclick=function(){ if((qty[it.key]||0)<it.max){ qty[it.key]=(qty[it.key]||0)+1; render(); } };
+      st.appendChild(mi); st.appendChild(nn); st.appendChild(pl); row.appendChild(st);
+    }
+    card.appendChild(row);
+  });
+  app.appendChild(card);
+
+  var mc = h('div','card');
+  mc.appendChild(h('label','l',t('memo')));
+  var ta = h('textarea'); ta.rows=3; ta.maxLength=120; ta.value=memo;
+  ta.oninput=function(){ memo=ta.value; upBtn(); };
+  mc.appendChild(ta); mc.appendChild(h('div','hint',t('memoNote')));
+  app.appendChild(mc);
+
+  var bar = h('div','bar'), inn = h('div','in'), sb = h('button','send');
+  sb.id='sendBtn'; sb.onclick=send; inn.appendChild(sb); bar.appendChild(inn); app.appendChild(bar);
+  upBtn();
+}
+function upBtn(){
+  var b = document.getElementById('sendBtn'); if(!b) return;
+  var n = count(), has = n>0 || memo.trim().length>0;
+  b.disabled = sending || !has;
+  b.textContent = sending ? t('sending') : t('send') + (n ? ' ('+n+')' : '');
+}
+function statusCard(){
+  var c = h('div','status'+(status.acked?' ack':''));
+  var tt = h('div','t'); tt.appendChild(h('span','dot'));
+  tt.appendChild(h('span',null,status.acked?t('acked'):t('recv'))); c.appendChild(tt);
+  c.appendChild(h('div','s',status.acked&&status.by?t('ackedBy').replace('{n}',status.by):(status.acked?'':t('recvSub'))));
+  if(status.summary) c.appendChild(h('div','s',status.summary));
+  if(status.nostaff && !status.acked) c.appendChild(h('div','w',t('nostaff')));
+  return c;
+}
+function summarize(){
+  var p=[]; info.items.forEach(function(it){
+    if(it.kind==='one'){ if(sel[it.key]) p.push(nameOf(it)); }
+    else if(qty[it.key]>0) p.push(nameOf(it)+' ×'+qty[it.key]);
+  });
+  var s = p.join(', '); if(memo.trim()) s += (s?' · ':'')+memo.trim().slice(0,120);
+  return s;
+}
+function send(){
+  if(sending) return;
+  var items=[]; info.items.forEach(function(it){
+    if(it.kind==='one'){ if(sel[it.key]) items.push({key:it.key}); }
+    else if(qty[it.key]>0) items.push({key:it.key,qty:qty[it.key]});
+  });
+  if(!items.length && !memo.trim()) return;
+  sending=true; errMsg=''; upBtn();
+  var sum = summarize();
+  api({action:'qr_request',lang:lang,memo:memo.trim(),items:items}).then(function(r){
+    sending=false;
+    if(r.s===200 && r.d.ok){
+      status={id:r.d.id,acked:false,by:'',summary:sum,nostaff:!r.d.delivered,compose:false};
+      lsSet('qr:last:'+TOKEN,JSON.stringify({id:r.d.id,summary:sum,at:Date.now()}));
+      qty={}; sel={}; memo=''; render(); startPoll();
+    }else{
+      errMsg = r.s===429 ? t('many') : t('net'); render();
+    }
+  });
+}
+function startPoll(){
+  stopPoll(); var started=Date.now();
+  function tick(){
+    if(!status || status.acked){ return; }
+    var age=Date.now()-started; if(age>20*60000) return;
+    if(document.hidden){ poll=setTimeout(tick,5000); return; }
+    api({action:'qr_status',id:status.id}).then(function(r){
+      if(r.s===200 && r.d.acked){ status.acked=true; status.by=r.d.by||''; render(); return; }
+      poll=setTimeout(tick, age>120000?10000:5000);
+    });
+  }
+  poll=setTimeout(tick,3000);
+}
+function stopPoll(){ if(poll){ clearTimeout(poll); poll=null; } }
+document.addEventListener('visibilitychange',function(){ if(!document.hidden && status && !status.acked) startPoll(); });
+
+function fail(){
+  app.textContent=''; var d=h('div','center',T[lang].bad); app.appendChild(d);
+}
+function init(){
+  if(!CODE || TOKEN.length<12){ fail(); return; }
+  api({action:'qr_info'}).then(function(r){
+    if(r.s!==200 || !r.d.ok){ fail(); return; }
+    info=r.d;
+    try{ document.title = info.shop + ' ' + info.room; }catch(e){}
+    var loc=null; try{ loc=JSON.parse(lsGet('qr:last:'+TOKEN)||'null'); }catch(e){}
+    var ls = r.d.last;
+    if(ls && Date.now()-Date.parse(ls.at) < 3*3600*1000){
+      status={id:ls.id,acked:!!ls.by,by:ls.by||'',summary:(loc&&loc.id===ls.id)?loc.summary:'',nostaff:false,compose:false};
+    }
+    render(); if(status && !status.acked) startPoll();
+  });
+}
+init();
+})();
+</script>
+</body>
+</html>
