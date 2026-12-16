@@ -808,7 +808,7 @@ function ccDraw(){
   p.appendChild(el('label', null, '접속한 직원'));
   var names = []; Object.keys(staffList).forEach(function(k){ if(names.indexOf(staffList[k]) < 0) names.push(staffList[k]); });
   if(!names.length) p.appendChild(el('p','hint','접속한 직원이 없습니다 (직원이 헤이콜에서 이름을 적고 시작하면 나타납니다)'));
-  else { var nr = el('div','chips'); names.forEach(function(n){ nr.appendChild(el('span','chip sel', n)); }); p.appendChild(nr); }
+  else { var nr = el('div','chips'); nr.appendChild(el('span','chip sel','전체')); names.forEach(function(n){ nr.appendChild(el('span','chip sel', n)); }); p.appendChild(nr); }
   p.appendChild(el('div','sep'));
   var vb = el('button','big','🎙 음성 보내기'); vb.id = 'ccvb';
   var vs = el('p','hint','누르고 말하면 글자로 바뀌어 직원 폰으로 갑니다'); vs.id = 'ccvs';
