@@ -234,6 +234,7 @@ function connect(){
   channel.subscribe(function(status){ setStatus(status === 'SUBSCRIBED'); if(status === 'SUBSCRIBED') trackStaff(); });
 }
 /* ===== 입장한 직원 목록 (카운터에 이름이 뜸) ===== */
+var ccTo = '';
 var staffList = {};   // 직원 폰 고유번호 -> 이름
 var target = '';      // 호출 대상: '' = 전체, 아니면 직원 폰 고유번호
 function trackStaff(){
@@ -808,10 +809,16 @@ function ccDraw(){
   p.appendChild(el('label', null, '접속한 직원'));
   var names = []; Object.keys(staffList).forEach(function(k){ if(names.indexOf(staffList[k]) < 0) names.push(staffList[k]); });
   if(!names.length) p.appendChild(el('p','hint','접속한 직원이 없습니다 (직원이 헤이콜에서 이름을 적고 시작하면 나타납니다)'));
-  else { var nr = el('div','chips'); nr.appendChild(el('span','chip sel','전체')); names.forEach(function(n){ nr.appendChild(el('span','chip sel', n)); }); p.appendChild(nr); }
+  else {
+    if(ccTo && names.indexOf(ccTo) < 0) ccTo = '';
+    var nr = el('div','chips');
+    var ca = el('button','chip' + (ccTo ? '' : ' sel'),'전체'); ca.onclick = function(){ ccTo = ''; ccDraw(); }; nr.appendChild(ca);
+    names.forEach(function(n){ var cb = el('button','chip' + (ccTo === n ? ' sel' : ''), n); cb.onclick = function(){ ccTo = n; ccDraw(); }; nr.appendChild(cb); });
+    p.appendChild(nr);
+  }
   p.appendChild(el('div','sep'));
   var vb = el('button','big','🎙 음성 보내기'); vb.id = 'ccvb';
-  var vs = el('p','hint','누르고 말하면 글자로 바뀌어 직원 폰으로 갑니다'); vs.id = 'ccvs';
+  var vs = el('p','hint', ccTo ? ccTo + '님에게만 갑니다' : '누르고 말하면 글자로 바뀌어 직원 폰으로 갑니다'); vs.id = 'ccvs';
   vb.onclick = function(){
     if(ccRec){ try{ ccRec.stop(); }catch(e){} return; }
     vb.textContent = '🎙 듣는 중… 말씀하세요 (누르면 끝)';
@@ -821,7 +828,9 @@ function ccDraw(){
       txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 120);
       if(!txt){ vs.textContent = '들리지 않았습니다 – 다시 눌러 말씀해주세요'; return; }
       vs.textContent = '보내는 중: ' + txt;
-      api({ action:'msg', by:'카운터', text:txt, lang:'ko' }).then(function(r){ vs.textContent = r.status === 200 ? '✔ 직원에게 보냈습니다: ' + txt : '보내지 못했습니다 – 다시 시도해주세요'; });
+      var to = ccTo;
+      var sp = to ? ccPost({ action:'cc_say', text:txt, to:to }) : api({ action:'msg', by:'카운터', text:txt, lang:'ko' });
+      sp.then(function(r){ vs.textContent = r.status === 200 ? '✔ ' + (to ? to + '님에게' : '직원에게') + ' 보냈습니다: ' + txt : '보내지 못했습니다 – 다시 시도해주세요'; });
     });
   };
   var ab = el('button','big alt','🌐 AI 통역 (외국인 손님)');
