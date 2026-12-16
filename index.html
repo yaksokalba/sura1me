@@ -231,6 +231,7 @@ function connect(){
   channel.on('broadcast', { event:'kick' }, function(m){ onKick((m.payload || {}).name); });
   channel.on('broadcast', { event:'cc' }, function(m){ ccOnNew(m.payload || {}); });
   channel.on('broadcast', { event:'cc_ack' }, function(m){ ccOnAck(m.payload || {}); });
+  channel.on('broadcast', { event:'cc_chat' }, function(m){ chatOnNew(m.payload || {}); });
   channel.on('presence', { event:'sync' }, readPresence);
   channel.subscribe(function(status){ setStatus(status === 'SUBSCRIBED'); if(status === 'SUBSCRIBED') trackStaff(); });
 }
@@ -699,6 +700,7 @@ function fetchConfig(){
 
 /* ===== 콜센터 (AI 전화 문자 기록 · 예약폰/투숙객폰 정하기) — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
+var chatOpen = false, chatRooms = [], chatWaiting = 0, chatRoom = null, chatLastId = 0, chatTimer = null, chatPending = 0, chatBusy = false;
 var ccOpen = false, ccMsgs = [], ccPhones = [], ccHolds = [], ccPay = null, ccPayDraft = null;
 function ccDone(){ try{ return JSON.parse(store.get('ccdone:' + code) || '[]'); }catch(e){ return []; } }
 function ccMarkDone(id){ var d = ccDone(); if(d.indexOf(id) < 0) d.push(id); store.set('ccdone:' + code, JSON.stringify(d.slice(-300))); }
@@ -730,6 +732,9 @@ function ccLoad(){
   ccPost({ action:'cc_holds' }).then(function(r){
     if(r.status === 200 && r.data.holds){ ccHolds = r.data.holds; ccDraw(); }
   });
+  ccPost({ action:'cc_chat_list' }).then(function(r){
+    if(r.status === 200 && r.data.rooms){ chatRooms = r.data.rooms; chatWaiting = r.data.waiting || 0; ccDraw(); }
+  });
   if(!ccPay) ccPost({ action:'cc_payget' }).then(function(r){
     if(r.status === 200 && r.data.pay){ ccPay = r.data.pay; ccPayDraft = JSON.parse(JSON.stringify(ccPay)); ccDraw(); }
   });
@@ -747,13 +752,15 @@ function ccLogin(){
   var bk = el('button','big alt','닫기'); bk.onclick = ccClose;
   p.appendChild(ok); p.appendChild(bk); main.appendChild(p);
 }
-function ccClose(){ ccOpen = false; inAdmin = false; onMain = true; renderCounter(); }
+function ccClose(){ chatPending = 0; chatOpen = false; chatRoom = null; chatStop(); ccOpen = false; inAdmin = false; onMain = true; renderCounter(); }
 function ccShow(){
+  chatOpen = false; chatRoom = null; chatStop();
   ccOpen = true; inAdmin = true; onMain = true;
   ccMsgs = []; ccPhones = []; ccHolds = []; ccPay = null; ccPayDraft = null; ccDraw(); ccLoad();
+  if(chatPending){ var pr = chatPending; chatPending = 0; chatShow(pr); }
 }
 function ccDraw(){
-  if(!ccOpen || !ccPw || qrOpen) return;
+  if(!ccOpen || !ccPw || qrOpen || chatOpen) return;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
   p.appendChild(el('h2', null, '콜센터 기록'));
@@ -825,6 +832,10 @@ function ccDraw(){
     p.appendChild(sv);
   } else p.appendChild(el('p','hint','불러오는 중...'));
   p.appendChild(el('div','sep'));
+  p.appendChild(el('label', null, '객실 채팅 (손님 QR 화면 ↔ 카운터)'));
+  p.appendChild(el('p','hint','손님이 QR 화면에서 보낸 글이 여기 카운터에 팝업으로 뜹니다. 카운터에서 답하면 손님 화면에 바로 나타납니다 (헤이콜 폰은 울리지 않습니다)'));
+  var chb = el('button','big' + (chatWaiting ? '' : ' alt'), '채팅 열기' + (chatWaiting ? ' · 답 기다리는 글 ' + chatWaiting + '개' : '')); chb.onclick = function(){ chatShow(0); }; p.appendChild(chb);
+  p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, '객실 QR 손님 요청'));
   p.appendChild(el('p','hint','객실마다 QR을 붙여 두면 손님이 수건·이불 등을 버튼으로 요청합니다 (AI 없음 · 무료) · 요청은 직원 폰에 확인할 때까지 울립니다'));
   var qrb = el('button','big alt','QR · 요청 항목 관리'); qrb.onclick = qrShow; p.appendChild(qrb);
@@ -852,6 +863,118 @@ function ccDraw(){
   var bk = el('button','big alt','닫기'); bk.onclick = function(){ ccClose(); };
   p.appendChild(rf); p.appendChild(bk);
   main.appendChild(p);
+}
+
+/* ===== 객실 1:1 채팅 (카운터에서만 답함) ===== */
+function chatStop(){ if(chatTimer){ clearInterval(chatTimer); chatTimer = null; } }
+function chatPopupClose(){ var o = document.getElementById('chatpop'); if(o) o.remove(); }
+function chatOnNew(m){
+  if(mode !== 'counter') return;
+  try{ chime(); }catch(e){}
+  if(chatOpen){
+    if(chatRoom && m.room_id === chatRoom.room_id) chatFetch(); else chatLoadList();
+    return;
+  }
+  var rid = m.room_id || 0;
+  if(ccPw){
+    ccPost({ action:'cc_chat_list' }).then(function(r){
+      if(r.status === 200 && r.data.rooms){
+        chatRooms = r.data.rooms; chatWaiting = r.data.waiting || 0;
+        var rm = chatRooms.filter(function(x){ return x.room_id === rid; })[0];
+        chatPopup(rid, rm ? rm.room + ' · ' + rm.last : '새 채팅이 왔습니다');
+      } else chatPopup(rid, '새 채팅이 왔습니다');
+    });
+  } else chatPopup(rid, '새 채팅이 왔습니다 (관리자 비밀번호를 입력하면 내용이 보입니다)');
+}
+function chatPopup(rid, text){
+  chatPopupClose();
+  var o = el('div'); o.id = 'chatpop';
+  o.style.cssText = 'position:fixed;left:10px;right:10px;top:10px;z-index:9999;background:#1c1c21;border:2px solid #f5a623;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.5)';
+  var h = el('div', null, '💬 객실 채팅'); h.style.cssText = 'font-size:13px;color:#f5a623;margin-bottom:4px;font-weight:700';
+  var t = el('div', null, text); t.style.cssText = 'font-size:17px;line-height:1.4;word-break:break-all;margin-bottom:10px';
+  var row = el('div'); row.style.cssText = 'display:flex;gap:8px';
+  var go = el('button','chip sel','답하기'); go.onclick = function(){ chatPopupClose(); chatShow(rid); };
+  var cx = el('button','chip','닫기'); cx.onclick = chatPopupClose;
+  row.appendChild(go); row.appendChild(cx); o.appendChild(h); o.appendChild(t); o.appendChild(row);
+  document.body.appendChild(o);
+}
+function chatShow(rid){
+  chatPopupClose();
+  if(!ccPw){ chatPending = rid || -1; ccLogin(); return; }
+  chatOpen = true; ccOpen = true; inAdmin = true; onMain = true; chatRoom = null; chatStop();
+  if(rid > 0){
+    var rm = chatRooms.filter(function(x){ return x.room_id === rid; })[0];
+    chatOpenRoom(rm || { room_id: rid, room: '객실' });
+  } else { chatDrawList(); chatLoadList(); }
+}
+function chatLoadList(){
+  ccPost({ action:'cc_chat_list' }).then(function(r){
+    if(r.status === 200 && r.data.rooms){ chatRooms = r.data.rooms; chatWaiting = r.data.waiting || 0; if(chatOpen && !chatRoom) chatDrawList(); }
+    else if(r.status === 403 || r.status === 429){ chatOpen = false; ccPw = ''; toast(r.status === 429 ? '비밀번호를 여러 번 틀려 잠시 막혔습니다' : '관리자 비밀번호가 맞지 않습니다'); ccLogin(); }
+  });
+}
+function chatBackToCc(){ chatOpen = false; chatRoom = null; chatStop(); ccShow(); }
+function chatDrawList(){
+  if(!chatOpen || chatRoom) return;
+  var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  var p = el('div','panel');
+  p.appendChild(el('h2', null, '객실 채팅'));
+  if(!chatRooms.length) p.appendChild(el('p','hint','아직 대화가 없습니다. 손님이 QR 화면에서 채팅 버튼을 누르면 여기에 나타납니다 (7일 뒤 자동 삭제)'));
+  chatRooms.forEach(function(r){
+    var b = el('button','big' + (r.waiting ? '' : ' alt'));
+    var d = new Date(r.last_at);
+    b.textContent = (r.room || '객실') + (r.waiting ? ' · 답 기다림 ' + r.waiting : '') + ' · ' + hhmm(d.getTime()) + '\n' + (r.last_who === 'staff' ? '나: ' : '') + r.last;
+    b.style.cssText = 'text-align:left;white-space:pre-wrap;word-break:break-all;line-height:1.4';
+    b.onclick = function(){ chatOpenRoom(r); };
+    p.appendChild(b);
+  });
+  var rf = el('button','big alt','새로고침'); rf.onclick = chatLoadList;
+  var bk = el('button','big alt','뒤로'); bk.onclick = chatBackToCc;
+  p.appendChild(rf); p.appendChild(bk); main.appendChild(p);
+}
+function chatBubble(m){
+  var list = document.getElementById('chatlist'); if(!list) return;
+  var hint = list.querySelector('.hint'); if(hint) hint.remove();
+  var me = m.who === 'staff';
+  var d = el('div'); d.style.cssText = 'max-width:85%;margin:6px 0;padding:9px 12px;border-radius:14px;font-size:16px;line-height:1.4;word-break:break-word;white-space:pre-wrap;' +
+    (me ? 'margin-left:auto;background:#1d6fe8;color:#fff' : 'margin-right:auto;background:#2c2c32;color:#f1f1f4');
+  d.textContent = m.text;
+  var tm = el('div', null, hhmm(new Date(m.created_at).getTime()) + (!me && m.lang && m.lang !== 'ko' ? ' · ' + m.lang.toUpperCase() : ''));
+  tm.style.cssText = 'font-size:11px;opacity:.65;margin-top:3px';
+  d.appendChild(tm); list.appendChild(d);
+  list.scrollTop = list.scrollHeight;
+}
+function chatFetch(){
+  if(!chatOpen || !chatRoom) return;
+  var rid = chatRoom.room_id;
+  ccPost({ action:'cc_chat_get', room_id:rid, after:chatLastId }).then(function(r){
+    if(!chatOpen || !chatRoom || chatRoom.room_id !== rid) return;
+    if(r.status === 200 && r.data.msgs) r.data.msgs.forEach(function(m){ if(m.id > chatLastId){ chatLastId = m.id; chatBubble(m); } });
+  });
+}
+function chatOpenRoom(r){
+  chatRoom = r; chatLastId = 0; chatStop();
+  var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  var p = el('div','panel');
+  p.appendChild(el('h2', null, (r.room || '객실') + ' 채팅'));
+  var list = el('div'); list.id = 'chatlist';
+  list.style.cssText = 'height:50vh;overflow-y:auto;border:2px solid #2c2c32;border-radius:12px;padding:8px;background:#141418;margin:8px 0';
+  list.appendChild(el('p','hint','불러오는 중...')); p.appendChild(list);
+  p.appendChild(el('p','hint','손님이 쓴 글은 번역 없이 그대로 보입니다 (외국어는 시간 옆에 언어 표시). 답은 손님 화면에 바로 나타납니다'));
+  var ta = el('textarea'); ta.rows = 2; ta.maxLength = 500; ta.placeholder = '답장을 입력하세요'; ta.autocomplete = 'off';
+  ta.style.cssText = 'width:100%;box-sizing:border-box;font-size:16px;padding:10px;border-radius:12px';
+  var send = el('button','big','보내기');
+  send.onclick = function(){
+    var txt = ta.value.trim(); if(!txt || chatBusy) return;
+    chatBusy = true;
+    ccPost({ action:'cc_chat_send', room_id:r.room_id, text:txt }).then(function(x){
+      chatBusy = false;
+      if(x.status === 200){ ta.value = ''; chatFetch(); } else toast('보내지 못했습니다 – 다시 시도해주세요');
+    });
+  };
+  var bk = el('button','big alt','← 객실 목록'); bk.onclick = function(){ chatRoom = null; chatStop(); chatDrawList(); chatLoadList(); };
+  p.appendChild(ta); p.appendChild(send); p.appendChild(bk); main.appendChild(p);
+  chatFetch(); chatTimer = setInterval(chatFetch, 4000);
 }
 
 /* ===== 객실 QR 손님 요청 관리 (요청 항목 · 객실별 QR 보기/인쇄) ===== */

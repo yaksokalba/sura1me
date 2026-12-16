@@ -51,6 +51,19 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px
 @keyframes p{0%,100%{opacity:1}50%{opacity:.25}}
 .ghost{width:100%;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-size:16px;cursor:pointer;margin-bottom:12px}
 .center{text-align:center;color:var(--sub);padding:60px 10px;font-size:16px;line-height:1.5}
+.chatbtn{width:100%;height:50px;border-radius:14px;border:2px solid var(--pri);background:var(--card);color:var(--pri);font-size:16px;font-weight:700;cursor:pointer;margin-bottom:12px}
+.ch-top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ch-top button{height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-size:15px;padding:0 12px;cursor:pointer}
+.ch-top .room{font-size:19px}
+#cl{display:flex;flex-direction:column;gap:8px;min-height:40vh}
+.cb{max-width:84%;padding:10px 14px;border-radius:16px;font-size:16px;line-height:1.45;word-break:break-word;white-space:pre-wrap}
+.cb.me{align-self:flex-end;background:var(--pri);color:var(--priTx);border-bottom-right-radius:4px}
+.cb.st{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+.cb .who{font-size:12px;color:var(--sub);margin-bottom:2px}
+.cin{display:flex;gap:8px;align-items:flex-end}
+.cin textarea{flex:1;max-height:110px}
+.cin .sb2{width:76px;height:48px;border-radius:12px;border:0;background:var(--pri);color:var(--priTx);font-size:16px;font-weight:700;cursor:pointer}
+.cin .sb2:disabled{opacity:.4}
 </style>
 </head>
 <body>
@@ -65,19 +78,19 @@ var CODE = (q.get('c') || '').toLowerCase().slice(0, 40);
 var TOKEN = (q.get('t') || '').slice(0, 40);
 
 var T = {
-  ko:{greet:'무엇을 도와드릴까요?',pick:'필요한 것을 선택하세요',memo:'기타 요청 (선택)',memoNote:'입력한 말 그대로 직원에게 전달됩니다.',send:'요청하기',sending:'보내는 중…',
+  ko:{chat:'💬 직원과 채팅',chatBack:'← 뒤로',staff:'직원',chatPh:'메시지를 입력하세요',chatSend:'보내기',chatEmpty:'궁금한 점을 물어보세요. 직원이 확인하면 여기에 답이 옵니다.',chatNote:'이 화면을 열어 두면 답이 바로 나타납니다.',greet:'무엇을 도와드릴까요?',pick:'필요한 것을 선택하세요',memo:'기타 요청 (선택)',memoNote:'입력한 말 그대로 직원에게 전달됩니다.',send:'요청하기',sending:'보내는 중…',
       recv:'접수되었습니다',recvSub:'직원이 확인하는 중입니다.',acked:'확인했습니다',ackedBy:'{n}님이 확인했습니다.',another:'추가 요청하기',
       many:'요청이 너무 많습니다. 몇 분 뒤 다시 시도해 주세요.',net:'전송하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',bad:'이 QR은 사용할 수 없습니다. 직원에게 문의해 주세요.',
       nostaff:'급하시면 프런트로 전화해 주세요.',add:'선택',qty:'개',loading:'불러오는 중…',last:'이전 요청'},
-  en:{greet:'How can we help you?',pick:'Select what you need',memo:'Other requests (optional)',memoNote:'Your note is passed to staff exactly as written.',send:'Send request',sending:'Sending…',
+  en:{chat:'💬 Chat with staff',chatBack:'← Back',staff:'Staff',chatPh:'Type a message',chatSend:'Send',chatEmpty:'Ask us anything. Replies will appear here.',chatNote:'Keep this page open to see replies right away.',greet:'How can we help you?',pick:'Select what you need',memo:'Other requests (optional)',memoNote:'Your note is passed to staff exactly as written.',send:'Send request',sending:'Sending…',
       recv:'Request received',recvSub:'Our staff is checking it now.',acked:'Confirmed',ackedBy:'{n} has seen your request.',another:'Make another request',
       many:'Too many requests. Please try again in a few minutes.',net:'Could not send. Please check your connection and try again.',bad:'This QR code is not available. Please ask our staff.',
       nostaff:'If it is urgent, please call the front desk.',add:'Select',qty:'',loading:'Loading…',last:'Previous request'},
-  ja:{greet:'何かお手伝いしましょうか？',pick:'必要なものを選んでください',memo:'その他のご要望（任意）',memoNote:'入力された内容はそのままスタッフに伝わります。',send:'リクエストを送る',sending:'送信中…',
+  ja:{chat:'💬 スタッフとチャット',chatBack:'← 戻る',staff:'スタッフ',chatPh:'メッセージを入力',chatSend:'送信',chatEmpty:'ご質問をどうぞ。返信はここに表示されます。',chatNote:'このページを開いたままにすると返信がすぐ表示されます。',greet:'何かお手伝いしましょうか？',pick:'必要なものを選んでください',memo:'その他のご要望（任意）',memoNote:'入力された内容はそのままスタッフに伝わります。',send:'リクエストを送る',sending:'送信中…',
       recv:'受け付けました',recvSub:'スタッフが確認しています。',acked:'確認しました',ackedBy:'{n}さんが確認しました。',another:'続けて依頼する',
       many:'リクエストが多すぎます。数分後にもう一度お試しください。',net:'送信できませんでした。接続を確認してもう一度お試しください。',bad:'このQRコードは使用できません。スタッフにお尋ねください。',
       nostaff:'お急ぎの場合はフロントにお電話ください。',add:'選択',qty:'',loading:'読み込み中…',last:'前回のリクエスト'},
-  zh:{greet:'请问需要什么帮助？',pick:'请选择您需要的物品',memo:'其他需求（可选）',memoNote:'您的留言将按原文转达给工作人员。',send:'发送请求',sending:'发送中…',
+  zh:{chat:'💬 与工作人员聊天',chatBack:'← 返回',staff:'工作人员',chatPh:'请输入消息',chatSend:'发送',chatEmpty:'有问题请随时提问，回复会显示在这里。',chatNote:'保持此页面打开即可立即看到回复。',greet:'请问需要什么帮助？',pick:'请选择您需要的物品',memo:'其他需求（可选）',memoNote:'您的留言将按原文转达给工作人员。',send:'发送请求',sending:'发送中…',
       recv:'已收到请求',recvSub:'工作人员正在确认。',acked:'已确认',ackedBy:'{n} 已确认您的请求。',another:'再提交一个请求',
       many:'请求过多，请几分钟后重试。',net:'发送失败，请检查网络后重试。',bad:'此二维码无法使用，请联系工作人员。',
       nostaff:'如果着急，请致电前台。',add:'选择',qty:'',loading:'加载中…',last:'上一个请求'}
@@ -97,6 +110,7 @@ function detect(){
 }
 var lang = detect();
 var info = null, qty = {}, sel = {}, memo = '', sending = false, errMsg = '', status = null, poll = null;
+var view = 'main', chatLast = 0, chatPoll = null, chatBusy = false, chatAct = 0, chatErr = '';
 var app = document.getElementById('app');
 
 function t(k){ return T[lang][k]; }
@@ -115,6 +129,7 @@ function count(){
   return n;
 }
 function render(){
+  if(view==='chat'){ renderChat(); return; }
   app.textContent='';
   document.documentElement.lang = lang;
   var top = h('div','top'), L = h('div');
@@ -126,6 +141,7 @@ function render(){
     lg.appendChild(b);
   });
   top.appendChild(L); top.appendChild(lg); app.appendChild(top);
+  var cbt = h('button','chatbtn',t('chat')); cbt.onclick = openChat; app.appendChild(cbt);
 
   if(status) app.appendChild(statusCard());
   if(status && !status.compose){
@@ -223,6 +239,57 @@ function startPoll(){
 }
 function stopPoll(){ if(poll){ clearTimeout(poll); poll=null; } }
 document.addEventListener('visibilitychange',function(){ if(!document.hidden && status && !status.acked) startPoll(); });
+
+
+/* ---- 1:1 채팅 (직원은 카운터 화면에서 답함) ---- */
+function openChat(){ view='chat'; chatLast=0; chatErr=''; chatAct=Date.now(); stopPoll(); renderChat(); pollChat(); }
+function closeChat(){ view='main'; stopChatPoll(); render(); if(status && !status.acked) startPoll(); }
+function stopChatPoll(){ if(chatPoll){ clearTimeout(chatPoll); chatPoll=null; } }
+function addBubble(m){
+  var list=document.getElementById('cl'); if(!list) return;
+  var e=list.querySelector('.empty'); if(e) e.remove();
+  var d=h('div','cb '+(m.who==='guest'?'me':'st'));
+  if(m.who!=='guest') d.appendChild(h('div','who',t('staff')));
+  d.appendChild(h('div',null,m.text)); list.appendChild(d);
+  window.scrollTo(0,document.body.scrollHeight);
+}
+function renderChat(){
+  app.textContent=''; document.documentElement.lang=lang;
+  var top=h('div','ch-top'), bk=h('button',null,t('chatBack')); bk.onclick=closeChat;
+  top.appendChild(bk); top.appendChild(h('div','room',info.room)); app.appendChild(top);
+  var list=h('div'); list.id='cl'; list.appendChild(h('div','hint empty',t('chatEmpty'))); app.appendChild(list);
+  app.appendChild(h('div','hint',t('chatNote')));
+  var er=h('div','msg err',''); er.id='cer'; er.style.display='none'; app.appendChild(er);
+  var bar=h('div','bar'), inn=h('div','in cin'), ta=h('textarea'); ta.rows=1; ta.maxLength=300; ta.placeholder=t('chatPh'); ta.id='cta';
+  var sb=h('button','sb2',t('chatSend')); sb.id='csb'; sb.disabled=true;
+  ta.oninput=function(){ sb.disabled=chatBusy||!ta.value.trim(); ta.style.height='auto'; ta.style.height=Math.min(110,ta.scrollHeight)+'px'; };
+  sb.onclick=sendChat; inn.appendChild(ta); inn.appendChild(sb); bar.appendChild(inn); app.appendChild(bar);
+  chatLast=0;   // 화면을 새로 그렸으니 처음부터 다시 받음
+}
+function setChatErr(m){ var e=document.getElementById('cer'); if(!e) return; e.textContent=m||''; e.style.display=m?'block':'none'; }
+function sendChat(){
+  var ta=document.getElementById('cta'), sb=document.getElementById('csb'); if(!ta||chatBusy) return;
+  var txt=ta.value.trim(); if(!txt) return;
+  chatBusy=true; sb.disabled=true; setChatErr('');
+  api({action:'qr_chat_send',lang:lang,text:txt}).then(function(r){
+    chatBusy=false;
+    if(r.s===200 && r.d.ok){ ta.value=''; ta.style.height='auto'; chatAct=Date.now(); stopChatPoll(); pollChat(); }
+    else{ sb.disabled=false; setChatErr(t('net')); }
+  });
+}
+function pollChat(){
+  if(view!=='chat') return; stopChatPoll();
+  var again=function(){ if(view!=='chat') return; var idle=Date.now()-chatAct>300000; chatPoll=setTimeout(pollChat, document.hidden?10000:(idle?10000:3000)); };
+  if(document.hidden){ again(); return; }
+  api({action:'qr_chat_poll',after:chatLast}).then(function(r){
+    if(view!=='chat') return;
+    if(r.s===200 && r.d.msgs){
+      r.d.msgs.forEach(function(m){ if(m.id>chatLast){ chatLast=m.id; addBubble(m); if(m.who!=='guest') chatAct=Date.now(); } });
+    }
+    again();
+  });
+}
+document.addEventListener('visibilitychange',function(){ if(!document.hidden && view==='chat'){ stopChatPoll(); pollChat(); } });
 
 function fail(){
   app.textContent=''; var d=h('div','center',T[lang].bad); app.appendChild(d);
