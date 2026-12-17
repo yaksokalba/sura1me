@@ -699,10 +699,10 @@ function fetchConfig(){
 
 /* ===== 콜센터 (투숙객 응대): 접속한 직원 · 음성 보내기 · AI 통역 — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
-var recView = false, recList = null;
+var recView = false, recList = null, ccRoles = {}, ccPick = '';
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
-var CC_EDIT = { cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
+var CC_EDIT = { cc_setrole:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
 function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
 function ccReady(){ return !!(ccPw || ccDevTok()); }
 function ccPostRaw(body){
@@ -753,6 +753,7 @@ function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 �
 }
 function ccLoad(){
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; ccDraw(); } });
+  ccPost({ action:'cc_phones' }).then(function(r){ if(r.status === 200 && r.data.phones){ ccRoles = {}; r.data.phones.forEach(function(p){ ccRoles[p.name] = p.role || ''; }); ccDraw(); } });
   ccPost({ action:'cc_aipw_get' }).then(function(r){ if(r.status === 200){ aiSet = !!r.data.set; ccDraw(); } });
   ccPost({ action:'cc_connect_get' }).then(function(r){ if(r.status === 200 && r.data.ok){ ccConn = r.data; ccDraw(); } });
 }
@@ -832,8 +833,38 @@ function ccDraw(){
     if(ccTo && names.indexOf(ccTo) < 0) ccTo = '';
     var nr = el('div','chips');
     var ca = el('button','chip' + (ccTo ? '' : ' sel'),'전체'); ca.onclick = function(){ ccTo = ''; ccDraw(); }; nr.appendChild(ca);
-    names.forEach(function(n){ var cb = el('button','chip' + (ccTo === n ? ' sel' : ''), n); cb.onclick = function(){ ccTo = n; ccDraw(); }; nr.appendChild(cb); });
+    var RL = { reserve:'예약폰', guest:'투숙객폰' };
+    names.forEach(function(n){
+      var cb = el('button','chip' + (ccTo === n ? ' sel' : ''), n + (ccRoles[n] ? ' · ' + RL[ccRoles[n]] : ''));
+      var gd = el('span', 'gd'); gd.setAttribute('aria-label', '접속 중'); cb.insertBefore(gd, cb.firstChild);
+      var lt = 0, longed = false;
+      function dn(){ longed = false; clearTimeout(lt); lt = setTimeout(function(){ longed = true; ccPick = n; try{ navigator.vibrate && navigator.vibrate(30); }catch(e){} ccDraw(); }, 600); }
+      function up(){ clearTimeout(lt); }
+      cb.addEventListener('pointerdown', dn); cb.addEventListener('pointerup', up); cb.addEventListener('pointerleave', up); cb.addEventListener('pointercancel', up);
+      cb.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+      cb.onclick = function(){ if(longed){ longed = false; return; } ccTo = n; ccDraw(); };
+      nr.appendChild(cb);
+    });
     p.appendChild(nr);
+    p.appendChild(el('p','hint','초록 불 = 접속 중 · 이름을 길게 누르면 예약폰/투숙객폰을 지정합니다'));
+    if(ccPick && names.indexOf(ccPick) >= 0){
+      var pk = el('div'); pk.style.cssText = 'border:2px solid #f5a623;border-radius:12px;padding:10px;margin:8px 0;background:#1c1c21';
+      pk.appendChild(el('div', null, ccPick + ' 폰의 역할'));
+      var pr = el('div','chips'); pr.style.marginTop = '8px';
+      [['reserve','예약폰'],['guest','투숙객폰']].forEach(function(x){
+        var b2 = el('button','chip' + (ccRoles[ccPick] === x[0] ? ' sel' : ''), x[1]);
+        b2.onclick = function(){
+          var nm = ccPick;
+          ccPost({ action:'cc_setrole', name:nm, role:x[0] }).then(function(r){
+            if(r.status === 200){ ccRoles[nm] = x[0]; ccPick = ''; toast(nm + ' → ' + x[1] + '으로 지정했습니다'); ccDraw(); }
+            else if(!(r.data && r.data.cancelled)) toast('지정하지 못했습니다');
+          });
+        };
+        pr.appendChild(b2);
+      });
+      var cn2 = el('button','chip','닫기'); cn2.onclick = function(){ ccPick = ''; ccDraw(); }; pr.appendChild(cn2);
+      pk.appendChild(pr); p.appendChild(pk);
+    }
   }
   p.appendChild(el('div','sep'));
   var vb = el('button','big','🎙 음성 보내기'); vb.id = 'ccvb';
