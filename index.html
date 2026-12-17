@@ -870,7 +870,7 @@ function ccDraw(){
   }
   p.appendChild(el('div','sep'));
   var vb = el('button','big','🎙 음성 보내기'); vb.id = 'ccvb';
-  var vs = el('p','hint', ccTo ? ccTo + '님에게만 갑니다' : '누르고 말하면 글자로 바뀌어 직원 폰으로 갑니다'); vs.id = 'ccvs';
+  var vs = el('p','hint', ccTo ? ccTo + '님에게만 갑니다 (확인할 때까지 벨소리·진동)' : '누르고 말하면 글자로 바뀌어 직원 폰으로 갑니다 (확인할 때까지 벨소리·진동)'); vs.id = 'ccvs';
   vb.onclick = function(){
     if(ccRec){ ccStop(); return; }
     vb.textContent = '🎙 듣는 중… 다 말했으면 누르세요';
@@ -881,7 +881,7 @@ function ccDraw(){
       if(!txt){ vs.textContent = '들리지 않았습니다 – 다시 눌러 말씀해주세요'; return; }
       vs.textContent = '보내는 중: ' + txt;
       var to = ccTo;
-      var sp = to ? ccPost({ action:'cc_say', text:txt, to:to }) : api({ action:'msg', by:'카운터', text:txt, lang:'ko' });
+      var sp = to ? ccPost({ action:'cc_say', text:txt, to:to }) : Promise.all(names.concat(Object.keys(ccRoles).filter(function(k){ return names.indexOf(k) < 0; })).map(function(n){ return ccPost({ action:'cc_say', text:txt, to:n }); })).then(function(rs){ return rs.length && rs.every(function(r){ return r.status === 200; }) ? rs[0] : { status:0 }; });
       sp.then(function(r){ vs.textContent = r.status === 200 ? '✔ ' + (to ? to + '님에게' : '직원에게') + ' 보냈습니다: ' + txt : '보내지 못했습니다 – 다시 시도해주세요'; });
     });
   };
