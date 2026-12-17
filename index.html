@@ -780,7 +780,7 @@ function ccLogin(){
   var bk = el('button','big alt','닫기'); bk.onclick = ccClose;
   p.appendChild(ok); p.appendChild(bk); main.appendChild(p);
 }
-function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} renderCounter(); }
+function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
 function ccShow(){
   ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
 }
@@ -2024,8 +2024,13 @@ function renderSetup(){
 }
 
 /* ===== 카운터 화면 ===== */
+var autoCC = false;
 function renderCounter(){
   if(inAdmin || !onMain) return;
+  if(mode === 'counter'){   // 헤이콜 호출 화면(객실 버튼)은 쓰지 않음: 카운터는 처음부터 콜센터 화면으로
+    if(!autoCC){ autoCC = true; setTimeout(function(){ if(ccReady()) ccShow(); else ccLogin(); }, 0); }
+    return;
+  }
   var main = $('main');
   var sig = cfg.tables + '|' + cfg.unit + '|' + cfg.phrases.join('\u0001') + '|' + curPhrase + '|' + armedQty + qtyOpen + qtyDraft + '|' + JSON.stringify(cfg.labels || {}) + '|' + JSON.stringify(cfg.lstyle || {}) + '|' + JSON.stringify(cfg.layout || {});
   if(!$('grid') || main.getAttribute('data-sig') !== sig){
