@@ -269,6 +269,9 @@ var TOOLS = [{ functionDeclarations: [
       result: { type: 'STRING', enum: ['booked', 'inquiry', 'not_available', 'callback', 'other'] },
       summary: { type: 'STRING', description: '한국어 한두 문장: 무엇을 물었고 어떻게 됐는지' },
       language: { type: 'STRING', description: '손님이 쓴 언어 코드. 예: ko, en, ja, zh, vi' },
+      guest_name: { type: 'STRING', description: '손님이 말한 이름(없으면 비움)' },
+      guest_phone: { type: 'STRING', description: '손님이 말한 연락처 숫자(없으면 비움)' },
+      details: { type: 'STRING', description: '한국어 3~5줄: 질문·답변·약속한 것·사장님이 해야 할 일' },
       needs_callback: { type: 'BOOLEAN' } }, required: ['result', 'summary', 'language'] } },
   { name: 'hang_up', description: '인사까지 끝나면 전화를 끊는다. report_call 다음에 호출.', parameters: { type: 'OBJECT', properties: {} } }
 ] }];
