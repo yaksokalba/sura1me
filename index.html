@@ -35,6 +35,7 @@
   .tbl .lb.none{opacity:.35;font-weight:600}
   .tbl .lb.only,.lb.only{min-height:0;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;font-weight:800;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere;opacity:1;-webkit-line-clamp:unset;box-sizing:border-box}
   .tbl{min-width:0}
+  .nbd{display:inline-block;min-width:22px;height:22px;line-height:22px;padding:0 6px;border-radius:11px;background:#34d27b;color:#06240f;font-size:14px;font-weight:800;text-align:center;box-shadow:0 0 10px #34d27b;margin-left:8px;vertical-align:middle}
   .chip .gd{display:inline-block;width:9px;height:9px;border-radius:50%;background:#34d27b;box-shadow:0 0 6px #34d27b;margin-right:6px;vertical-align:middle}
   .tbl:active{transform:scale(.97)}
   .tbl.calling{background:#c0392b;border-color:#ff7a6b;animation:blink 1s infinite}
@@ -699,7 +700,7 @@ function fetchConfig(){
 
 /* ===== 콜센터 (투숙객 응대): 접속한 직원 · 음성 보내기 · AI 통역 — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
-var recView = false, recList = null, ccRoles = {}, ccPick = '';
+var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccPick = '';
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
 var CC_EDIT = { cc_setrole:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
@@ -750,6 +751,7 @@ function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 �
   toast('투숙객이 말을 보냈습니다 (콜센터 버튼)');
   try{ chime(); }catch(e){}
   if(ccReady() && ccOpen && !trView) ccLoad();
+  setTimeout(recCount, 1500);
 }
 function ccLoad(){
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; ccDraw(); } });
@@ -780,7 +782,7 @@ function ccLogin(){
 }
 function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} renderCounter(); }
 function ccShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; ccMsgs = []; ccDraw(); ccLoad();
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
 }
 
 /* 말하기 → 글자 (폰 브라우저의 음성 인식) */
@@ -885,7 +887,7 @@ function ccDraw(){
   };
   var ab = el('button','big alt','🌐 AI 통역 (외국인 손님)');
   ab.onclick = function(){ trView = true; ccDraw(); };
-  var rb = el('button','big alt','📋 상담 기록 (전화별)');
+  var rb = el('button','big alt','📋 상담 기록 (전화별)'); if(recCnt > 0) rb.innerHTML = '📋 상담 기록 (전화별)<span class="nbd">' + (recCnt > 99 ? '99+' : recCnt) + '</span>';
   rb.onclick = function(){ recView = true; recList = null; recLoad(); ccDraw(); };
   p.appendChild(vb); p.appendChild(vs); p.appendChild(ab); p.appendChild(rb);
 
@@ -1040,8 +1042,18 @@ function tiStart(){
     ws.onerror = function(){ if(!s.closed) tiStop('연결이 끊겼습니다 – 다시 눌러주세요'); };
   }).catch(function(e){ tiStop(String((e && e.message) || '연결하지 못했습니다')); });
 }
+function recBadge(){
+  var t = recCnt > 0 ? '<span class="nbd">' + (recCnt > 99 ? '99+' : recCnt) + '</span>' : '';
+  var b = $('ccb'); if(b) b.innerHTML = '콜센터' + t;
+}
+function recCount(){
+  if(mode !== 'counter' || !ccReady()) return;
+  ccPost({ action:'cc_calls_list' }).then(function(r){
+    if(r.status === 200 && r.data.calls){ recCnt = r.data.calls.filter(function(c){ return !c.done; }).length; recBadge(); if(ccOpen) ccDraw(); }
+  });
+}
 function recLoad(){
-  ccPost({ action:'cc_calls_list' }).then(function(r){ recList = (r.status === 200 && r.data.calls) ? r.data.calls : []; if(recView) ccDraw(); });
+  ccPost({ action:'cc_calls_list' }).then(function(r){ recList = (r.status === 200 && r.data.calls) ? r.data.calls : []; recCnt = recList.filter(function(c){ return !c.done; }).length; recBadge(); if(recView) ccDraw(); });
 }
 function recDraw(main){
   var p = el('div','panel');
@@ -1067,7 +1079,7 @@ function recDraw(main){
     var memo = el('input'); memo.type = 'text'; memo.placeholder = '메모'; memo.maxLength = 300; memo.value = c.memo || ''; memo.style.cssText = 'flex:1;min-width:120px';
     memo.onchange = function(){ c.memo = memo.value; ccPost({ action:'cc_call_mark', id:c.id, memo:memo.value }); };
     var db = el('button','chip' + (c.done ? ' sel' : ''), c.done ? '처리완료 ✔' : '처리완료로 표시');
-    db.onclick = function(){ c.done = !c.done; ccPost({ action:'cc_call_mark', id:c.id, done:c.done }); ccDraw(); };
+    db.onclick = function(){ c.done = !c.done; recCnt = recList.filter(function(x){ return !x.done; }).length; recBadge(); ccPost({ action:'cc_call_mark', id:c.id, done:c.done }); ccDraw(); };
     row.appendChild(memo); row.appendChild(db); box.appendChild(row); p.appendChild(box);
   });
   p.appendChild(bk); main.appendChild(p);
@@ -1174,6 +1186,7 @@ function qrDraw(){
   var bk = el('button','big alt','뒤로'); bk.onclick = qrBack; p.appendChild(bk);
   main.appendChild(p);
 }
+setInterval(recCount, 60000); setTimeout(recCount, 3000);
 $('ccb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) ccShow(); else ccLogin(); };
 
 /* ===== 관리자 설정 화면 (카운터에서만) ===== */
