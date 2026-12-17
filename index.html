@@ -785,16 +785,32 @@ var SR_LANG = { ko:'ko-KR', en:'en-US', ja:'ja-JP', zh:'zh-CN', vi:'vi-VN', th:'
 var TR_LANGS = [['en','영어'],['ja','일본어'],['zh','중국어'],['vi','베트남어'],['th','태국어'],['id','인도네시아어'],['ru','러시아어'],['fr','프랑스어'],['es','스페인어'],['de','독일어'],['mn','몽골어']];
 function trName(c){ for(var i = 0; i < TR_LANGS.length; i++) if(TR_LANGS[i][0] === c) return TR_LANGS[i][1]; return c; }
 var ccRec = null;
+var ccStopReq = false;
+function ccStop(){ ccStopReq = true; try{ if(ccRec) ccRec.stop(); }catch(e){} }
+// 말이 끝나도 바로 끊지 않음: 말이 잠시 멈추면 다시 듣고, 끝났으면 같은 버튼을 한 번 더 누르거나 4초 조용하면 끝남 (최대 60초)
 function ccListen(lang, onText, onDone){
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR){ toast('이 브라우저는 음성 인식을 지원하지 않습니다 (크롬을 사용해주세요)'); onDone('', true); return; }
-  try{ if(ccRec) ccRec.abort(); }catch(e){}
-  var rec = new SR(), got = '';
-  rec.lang = SR_LANG[lang] || lang; rec.interimResults = true; rec.continuous = false; ccRec = rec;
-  rec.onresult = function(e){ var s = ''; for(var i = 0; i < e.results.length; i++) s += e.results[i][0].transcript; got = s; onText(s); };
-  rec.onerror = function(e){ if(e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('마이크 사용을 허용해 주세요'); };
-  rec.onend = function(){ if(ccRec === rec) ccRec = null; onDone(got.trim(), false); };
-  try{ rec.start(); }catch(e){ onDone('', false); }
+  try{ if(ccRec){ ccRec.__x = 1; ccRec.abort(); } }catch(e){}
+  ccStopReq = false;
+  var acc = '', t0 = Date.now(), last = Date.now(), finished = false;
+  function finish(){ if(finished) return; finished = true; ccRec = null; onDone(acc.trim(), false); }
+  function once(){
+    if(finished) return;
+    if(ccStopReq){ finish(); return; }
+    var rec = new SR(), cur = '';
+    rec.lang = SR_LANG[lang] || lang; rec.interimResults = true; rec.continuous = false; ccRec = rec;
+    rec.onresult = function(e){ var s = ''; for(var i = 0; i < e.results.length; i++) s += e.results[i][0].transcript; cur = s; last = Date.now(); onText((acc + ' ' + cur).trim()); };
+    rec.onerror = function(e){ if(e.error === 'not-allowed' || e.error === 'service-not-allowed'){ toast('마이크 사용을 허용해 주세요'); ccStopReq = true; } };
+    rec.onend = function(){
+      if(rec.__x || finished) return;
+      if(cur) acc = (acc + ' ' + cur).trim();
+      var quiet = Date.now() - last > 4000, tooLong = Date.now() - t0 > 60000;
+      if(ccStopReq || quiet || tooLong) finish(); else setTimeout(once, 120);
+    };
+    try{ rec.start(); }catch(e){ if(!acc) finish(); else finish(); }
+  }
+  once();
 }
 function trSpeak(text, lang){
   try{ speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(text); u.lang = SR_LANG[lang] || lang; speechSynthesis.speak(u); }catch(e){}
@@ -820,8 +836,8 @@ function ccDraw(){
   var vb = el('button','big','🎙 음성 보내기'); vb.id = 'ccvb';
   var vs = el('p','hint', ccTo ? ccTo + '님에게만 갑니다' : '누르고 말하면 글자로 바뀌어 직원 폰으로 갑니다'); vs.id = 'ccvs';
   vb.onclick = function(){
-    if(ccRec){ try{ ccRec.stop(); }catch(e){} return; }
-    vb.textContent = '🎙 듣는 중… 말씀하세요 (누르면 끝)';
+    if(ccRec){ ccStop(); return; }
+    vb.textContent = '🎙 듣는 중… 다 말했으면 누르세요';
     ccListen('ko', function(s){ vs.textContent = s; }, function(txt, unsup){
       vb.textContent = '🎙 음성 보내기';
       if(unsup){ txt = prompt('보낼 말을 입력하세요') || ''; }
@@ -893,12 +909,12 @@ function trDraw(main){
     lr.appendChild(c);
   });
   p.appendChild(lr);
-  var st = el('p','hint','버튼을 누르고 말하면 번역해서 크게 보여주고 읽어 줍니다'); st.id = 'trst';
+  var st = el('p','hint','버튼을 누르고 말한 뒤, 끝나면 같은 버튼을 다시 누르세요. 번역해서 크게 보여주고 읽어 줍니다'); st.id = 'trst';
   function run(who){
     if(trBusy) return;
-    if(ccRec){ try{ ccRec.stop(); }catch(e){} return; }
+    if(ccRec){ ccStop(); return; }
     var from = who === 'guest' ? lang : 'ko', to = who === 'guest' ? 'ko' : lang;
-    st.textContent = '듣는 중… (' + trName(from === 'ko' ? 'ko' : from).replace('ko', '한국어') + ')';
+    st.textContent = '듣는 중… 다 말했으면 버튼을 다시 누르세요 (' + trName(from === 'ko' ? 'ko' : from).replace('ko', '한국어') + ')';
     ccListen(from, function(s){ st.textContent = s; }, function(txt, unsup){
       if(unsup) txt = prompt('통역할 말을 입력하세요') || '';
       txt = String(txt || '').trim().slice(0, 300);
