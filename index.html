@@ -1063,11 +1063,24 @@ function recDraw(main){
   if(recList === null){ p.appendChild(el('p','hint','불러오는 중…')); p.appendChild(bk); main.appendChild(p); return; }
   if(!recList.length) p.appendChild(el('p','hint','아직 상담 기록이 없습니다'));
   var RES = { booked:'예약 접수', inquiry:'문의', not_available:'빈 방 없음', callback:'회신 필요', other:'기타' };
-  var list = recList.slice().sort(function(a,b){ return ((b.needs_callback && !b.done) ? 1 : 0) - ((a.needs_callback && !a.done) ? 1 : 0); });
+  var list = recList.slice().sort(function(a,b){ return new Date(b.started_at) - new Date(a.started_at); });
+  var DOW = ['일','월','화','수','목','금','토'], lastDay = '';
+  function dayKey(d){ return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate(); }
+  var now0 = new Date(), yd = new Date(now0.getTime() - 86400000);
+  var perDay = {};
+  list.forEach(function(c){ var k = dayKey(new Date(c.started_at)); perDay[k] = perDay[k] || { n:0, open:0 }; perDay[k].n++; if(!c.done) perDay[k].open++; });
   list.forEach(function(c){
+    var dd = new Date(c.started_at), k = dayKey(dd);
+    if(k !== lastDay){
+      lastDay = k;
+      var nm = k === dayKey(now0) ? '오늘' : k === dayKey(yd) ? '어제' : (dd.getMonth()+1) + '월 ' + dd.getDate() + '일 (' + DOW[dd.getDay()] + ')';
+      var dh = el('div', null, nm + ' · ' + perDay[k].n + '건' + (perDay[k].open ? ' · 미처리 ' + perDay[k].open : ''));
+      dh.style.cssText = 'position:sticky;top:0;z-index:2;background:#121216;color:#34d27b;font-weight:800;font-size:15px;padding:10px 2px 6px;margin-top:14px;border-bottom:1px solid #2e2e36';
+      p.appendChild(dh);
+    }
     var box = el('div'); box.style.cssText = 'border:2px solid ' + ((c.needs_callback && !c.done) ? '#f5a623' : '#3a3a42') + ';border-radius:12px;padding:10px 12px;margin:8px 0;background:#1c1c21;' + (c.done ? 'opacity:.6' : '');
     var d = new Date(c.started_at), mm = (d.getMonth()+1) + '/' + d.getDate() + ' ' + ('0'+d.getHours()).slice(-2) + ':' + ('0'+d.getMinutes()).slice(-2);
-    var head = mm + ' · ' + (c.seconds ? Math.max(1, Math.round(c.seconds/60)) + '분' : '') + (c.lang && c.lang !== 'ko' ? ' · ' + c.lang : '') + ' · ' + (RES[c.result] || '기타') + (c.needs_callback && !c.done ? ' · 회신 필요' : '') + (c.done ? ' · 처리완료' : '');
+    var head = ('0'+dd.getHours()).slice(-2) + ':' + ('0'+dd.getMinutes()).slice(-2) + ' · ' + (c.seconds ? Math.max(1, Math.round(c.seconds/60)) + '분' : '') + (c.lang && c.lang !== 'ko' ? ' · ' + c.lang : '') + ' · ' + (RES[c.result] || '기타') + (c.needs_callback && !c.done && c.result !== 'callback' ? ' · 회신 필요' : '') + (c.done ? ' · 처리완료' : '');
     var h = el('div', null, head); h.style.cssText = 'font-size:12px;color:#9a9aa3;margin-bottom:4px'; box.appendChild(h);
     var who = [c.guest_name, c.guest_phone].filter(Boolean).join(' · ');
     if(who){ var w = el('div', null, who); w.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:2px'; box.appendChild(w); }
