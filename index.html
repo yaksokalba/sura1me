@@ -787,7 +787,7 @@ function trName(c){ for(var i = 0; i < TR_LANGS.length; i++) if(TR_LANGS[i][0] =
 var ccRec = null;
 var ccStopReq = false;
 function ccStop(){ ccStopReq = true; try{ if(ccRec) ccRec.stop(); }catch(e){} }
-// 말이 끝나도 바로 끊지 않음: 말이 잠시 멈추면 다시 듣고, 끝났으면 같은 버튼을 한 번 더 누르거나 4초 조용하면 끝남 (최대 60초)
+// 말한 뒤 1.8초 조용하면 바로 번역(아무 말 없으면 6초). 더 빨리 끝내려면 버튼을 한 번 더 누름 (최대 60초)
 function ccListen(lang, onText, onDone){
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR){ toast('이 브라우저는 음성 인식을 지원하지 않습니다 (크롬을 사용해주세요)'); onDone('', true); return; }
@@ -805,7 +805,7 @@ function ccListen(lang, onText, onDone){
     rec.onend = function(){
       if(rec.__x || finished) return;
       if(cur) acc = (acc + ' ' + cur).trim();
-      var quiet = Date.now() - last > 4000, tooLong = Date.now() - t0 > 60000;
+      var quiet = Date.now() - last > (acc ? 1800 : 6000), tooLong = Date.now() - t0 > 60000;
       if(ccStopReq || quiet || tooLong) finish(); else setTimeout(once, 120);
     };
     try{ rec.start(); }catch(e){ if(!acc) finish(); else finish(); }
