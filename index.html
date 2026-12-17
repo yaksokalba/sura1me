@@ -701,7 +701,7 @@ function fetchConfig(){
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
-var CC_EDIT = { cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
+var CC_EDIT = { cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
 function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
 function ccReady(){ return !!(ccPw || ccDevTok()); }
 function ccPostRaw(body){
@@ -753,6 +753,7 @@ function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 �
 function ccLoad(){
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; ccDraw(); } });
   ccPost({ action:'cc_aipw_get' }).then(function(r){ if(r.status === 200){ aiSet = !!r.data.set; ccDraw(); } });
+  ccPost({ action:'cc_connect_get' }).then(function(r){ if(r.status === 200 && r.data.ok){ ccConn = r.data; ccDraw(); } });
 }
 function ccLogin(){
   if(ccReady()){ ccShow(); return; }
@@ -880,6 +881,23 @@ function ccDraw(){
   p.appendChild(pwi); p.appendChild(prow);
 
   p.appendChild(el('div','sep'));
+  p.appendChild(el('label', null, 'AI 상담 중 담당자 통화 연결 (예약폰)'));
+  p.appendChild(el('p','hint','손님이 담당자 통화를 원하면 이 시간 안에서만 연결을 요청합니다. 시간 밖에는 "연결 불가"로 안내하고 상담 내용만 문자로 남깁니다. 연결 번호는 착신전환이 걸리지 않은 번호로 정하세요 (전화 중계 서버가 생기면 이 번호로 바로 연결됩니다)'));
+  var crow = el('div'); crow.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px';
+  var cf = el('input'); cf.type = 'time'; cf.value = (ccConn && ccConn.from) || '09:00'; cf.style.cssText = 'width:auto;flex:0 0 auto';
+  var ct = el('input'); ct.type = 'time'; ct.value = (ccConn && ccConn.to) || '21:00'; ct.style.cssText = 'width:auto;flex:0 0 auto';
+  crow.appendChild(cf); crow.appendChild(el('span', null, '~')); crow.appendChild(ct);
+  var cn = el('input'); cn.type = 'tel'; cn.placeholder = '연결할 번호 (예약폰, 숫자만)'; cn.value = (ccConn && ccConn.number) || ''; cn.maxLength = 13; cn.autocomplete = 'off';
+  var csv = el('button','chip sel','연결 설정 저장'); csv.style.marginTop = '6px';
+  csv.onclick = function(){
+    ccPost({ action:'cc_connect_set', from:cf.value, to:ct.value, number:cn.value }).then(function(r){
+      if(r.status === 200){ ccConn = { from:cf.value, to:ct.value, number:cn.value.replace(/[^0-9]/g,'') }; toast('담당자 연결 설정을 저장했습니다'); ccDraw(); }
+      else if(!(r.data && r.data.cancelled)) toast('저장 실패 – 시간과 번호를 확인해주세요');
+    });
+  };
+  p.appendChild(crow); p.appendChild(cn); p.appendChild(csv);
+
+  p.appendChild(el('div','sep'));
   var qrb = el('button','chip','객실 QR 보기·인쇄'); qrb.onclick = qrShow;
   var dv = el('button','chip','이 기기 등록 해제');
   dv.onclick = function(){
@@ -898,6 +916,7 @@ function ccDraw(){
 
 /* ===== AI 통역: 외국인 손님이 카운터에 왔을 때 (손님 말 → 한국어, 직원 말 → 손님 언어) ===== */
 /* ---- AI 통역 (실시간 음성): 언어를 고르지 않음. 한국어 ↔ 손님 말을 AI가 알아서 듣고 번역해서 말해 줌 ---- */
+var ccConn = null;
 var tiLive = null, tiMsg = '';
 var TI_WORKLET = "class P extends AudioWorkletProcessor{process(i){var c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('p',P);";
 function tiPrompt(name){
