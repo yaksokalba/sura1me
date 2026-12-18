@@ -700,10 +700,10 @@ function fetchConfig(){
 
 /* ===== 콜센터 (투숙객 응대): 접속한 직원 · 음성 보내기 · AI 통역 — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
-var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccPick = '';
+var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, LGN = { vi:'베트남어', en:'영어', zh:'중국어', ja:'일본어', th:'태국어', mn:'몽골어' }, ccPick = '';
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
-var CC_EDIT = { cc_setrole:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
+var CC_EDIT = { cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
 function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
 function ccReady(){ return !!(ccPw || ccDevTok()); }
 function ccPostRaw(body){
@@ -755,7 +755,7 @@ function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 �
 }
 function ccLoad(){
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; ccDraw(); } });
-  ccPost({ action:'cc_phones' }).then(function(r){ if(r.status === 200 && r.data.phones){ ccRoles = {}; r.data.phones.forEach(function(p){ ccRoles[p.name] = p.role || ''; }); ccDraw(); } });
+  ccPost({ action:'cc_phones' }).then(function(r){ if(r.status === 200 && r.data.phones){ ccRoles = {}; ccLangs = {}; r.data.phones.forEach(function(p){ ccRoles[p.name] = p.role || ''; ccLangs[p.name] = p.lang || ''; }); ccDraw(); } });
   ccPost({ action:'cc_aipw_get' }).then(function(r){ if(r.status === 200){ aiSet = !!r.data.set; ccDraw(); } });
   ccPost({ action:'cc_connect_get' }).then(function(r){ if(r.status === 200 && r.data.ok){ ccConn = r.data; ccDraw(); } });
 }
@@ -837,7 +837,7 @@ function ccDraw(){
     var ca = el('button','chip' + (ccTo ? '' : ' sel'),'전체'); ca.onclick = function(){ ccTo = ''; ccDraw(); }; nr.appendChild(ca);
     var RL = { reserve:'예약폰', guest:'투숙객폰' };
     names.forEach(function(n){
-      var cb = el('button','chip' + (ccTo === n ? ' sel' : ''), n + (ccRoles[n] ? ' · ' + RL[ccRoles[n]] : ''));
+      var cb = el('button','chip' + (ccTo === n ? ' sel' : ''), n + (ccRoles[n] ? ' · ' + RL[ccRoles[n]] : '') + (ccLangs[n] ? ' · ' + (LGN[ccLangs[n]] || ccLangs[n]) : ''));
       var gd = el('span', 'gd'); gd.setAttribute('aria-label', '접속 중'); cb.insertBefore(gd, cb.firstChild);
       var lt = 0, longed = false;
       function dn(){ longed = false; clearTimeout(lt); lt = setTimeout(function(){ longed = true; ccPick = n; try{ navigator.vibrate && navigator.vibrate(30); }catch(e){} ccDraw(); }, 600); }
@@ -864,6 +864,20 @@ function ccDraw(){
         };
         pr.appendChild(b2);
       });
+      pk.appendChild(el('div', null, '받는 언어 (음성 문자를 자동 번역해 한국어 원문과 함께 보냅니다)')).style.marginTop = '10px';
+      var pl = el('div','chips'); pl.style.marginTop = '8px';
+      [['','한국어(번역 안 함)'],['vi','베트남어'],['en','영어'],['zh','중국어'],['ja','일본어'],['th','태국어'],['mn','몽골어']].forEach(function(x){
+        var b3 = el('button','chip' + ((ccLangs[ccPick] || '') === x[0] ? ' sel' : ''), x[1]);
+        b3.onclick = function(){
+          var nm = ccPick;
+          ccPost({ action:'cc_setlang', name:nm, lang:x[0] }).then(function(r){
+            if(r.status === 200){ ccLangs[nm] = x[0]; toast(nm + ' → ' + x[1] + '로 받습니다'); ccDraw(); }
+            else if(!(r.data && r.data.cancelled)) toast('지정하지 못했습니다');
+          });
+        };
+        pl.appendChild(b3);
+      });
+      pk.appendChild(pl);
       var cn2 = el('button','chip','닫기'); cn2.onclick = function(){ ccPick = ''; ccDraw(); }; pr.appendChild(cn2);
       pk.appendChild(pr); p.appendChild(pk);
     }
