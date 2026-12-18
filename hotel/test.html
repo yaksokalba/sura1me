@@ -58,7 +58,9 @@ async function run(){
   show('②-1','선점 유효시간 내 모의 입금 → 같은 예약번호 확정 / 같은 이벤트 재전송 → 확정·통지 각 1회',
     p1.result==='confirmed'&&p2.duplicate===true&&bk.status==='confirmed'&&evCount(f,h.no,'confirmed')===1&&evCount(f,h.no,'notify_guest')===1,
     {hold:h,first:p1,resend:p2,status:bk.status,confirmed_events:evCount(f,h.no,'confirmed'),notify_events:evCount(f,h.no,'notify_guest')});
-  var h3=await call({action:'book',room_id:room.room_id,checkin:addDays(today,12),checkout:addDays(today,13),guests:2,name:'동시입금'});
+  var room3=await freeRoom(addDays(today,12),addDays(today,13));
+  var h3=await call({action:'book',room_id:room3.room_id,checkin:addDays(today,12),checkout:addDays(today,13),guests:2,name:'동시입금'});
+  if(!h3.ok)throw new Error('②-2 준비 예약 실패: '+JSON.stringify(h3));
   var ev3='T2c-'+Date.now();
   var pp=await Promise.all([1,2,3].map(function(){return call({action:'pay',event_id:ev3,no:h3.no,amount:h3.total})}));
   f=await front();
