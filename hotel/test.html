@@ -113,14 +113,15 @@ async function run(){
     rows.push({test_clock:sl[0],room:pick.name,pms_no:hr.pms_no,room_blocked:hr.room_blocked,hold_until_text:hr.hold_until_text,pms_status:ps.booking&&ps.booking.status,room_still_free_in_pms:stillFree,ai_note:hr.note,booking_id:hr.booking_id,total:hr.total});
   }
   show('④-1','21시 경계: 14:00·20:59는 방을 잡고(만료 17:00·21:00) 21:01은 접수만(방 안 잡음) — AI가 받는 안내 문구 포함 / 운영 가게에서는 시험 창구 막힘',ok4,{production_shop_probe_status:prod.status,results:rows});
+  // 지금 시험 시계는 21:01 → 14:00에 잡은 방(17:00 만료)은 이미 만료, 21:01 접수 건은 아직 유효
   var r14=rows[0],r21=rows[2];
   var c1=await cc({step:'pay',booking_id:r14.booking_id,event_id:'cc14-'+Date.now(),amount:r14.total});
-  var c1b=await cc({step:'pay',booking_id:r14.booking_id,event_id:'cc14b-'+Date.now(),amount:r14.total});
   var c3=await cc({step:'pay',booking_id:r21.booking_id,event_id:'cc21-'+Date.now(),amount:r21.total});
+  var c3b=await cc({step:'pay',booking_id:r21.booking_id,event_id:'cc21b-'+Date.now(),amount:r21.total});
   var s14=await call({action:'status',no:r14.pms_no}),s21=await call({action:'status',no:r21.pms_no});
-  show('④-2','콜센터 입금 확정은 미니 PMS가 확정해야만 확정 / 21:01 접수 건은 입금 시점에 방이 비어 있으면 확정 / 같은 예약 두 번째 입금은 확정 안 함(검토)',
-    c1.pms.ok&&c1.cc_status==='paid'&&s14.booking.status==='confirmed'&&c1b.pms.result==='review_double'&&c3.pms.ok&&c3.cc_status==='paid'&&s21.booking.status==='confirmed',
-    {day_hold_pay:c1,second_payment:c1b,night_request_pay:c3,pms_status:{day:s14.booking.status,night:s21.booking.status}});
+  show('④-2','입금 확정은 미니 PMS가 확정해야만: 만료된 낮 선점(17:00)에 21:01 입금 → 확정 안 함(검토) / 21:01 접수 건은 방이 비어 있으면 확정 / 같은 예약 두 번째 입금 → 확정 유지·검토',
+    c1.pms.result==='review_expired'&&c1.cc_status==='hold'&&s14.booking.status==='expired'&&c3.pms.ok&&c3.cc_status==='paid'&&s21.booking.status==='confirmed'&&c3b.pms.result==='review_double'&&c3b.cc_status==='paid',
+    {expired_day_hold_pay:c1,night_request_pay:c3,second_payment:c3b,pms_status:{day:s14.booking.status,night:s21.booking.status}});
 
   await call({action:'refund_fail',n:0});await call({action:'clock',reset:true});
   var pass=results.filter(function(r){return r.ok}).length;
