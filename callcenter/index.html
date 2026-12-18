@@ -274,6 +274,7 @@ var TOOLS = [{ functionDeclarations: [
       guest_phone: { type: 'STRING', description: '손님이 말한 연락처 숫자(없으면 비움)' },
       details: { type: 'STRING', description: '한국어 3~5줄: 질문·답변·약속한 것·사장님이 해야 할 일' },
       needs_callback: { type: 'BOOLEAN' } }, required: ['result', 'summary', 'language'] } },
+  { name: 'ask_more', description: '용건을 마친 뒤 "더 문의하실 게 없으신가요?"라고 물을 때 그 말과 함께 호출한다. 손님이 3초 동안 답이 없으면 시스템이 알려 준다.', parameters: { type: 'OBJECT', properties: {} } },
   { name: 'hang_up', description: '인사까지 끝나면 전화를 끊는다. report_call 다음에 호출.', parameters: { type: 'OBJECT', properties: {} } }
 ] }];
 
@@ -289,7 +290,7 @@ function systemPrompt(s) {
     '말은 짧고 친절하게. 한 번에 한두 문장. 숫자(날짜, 금액, 동 번호, 전화번호)는 반드시 복창해서 확인받는다.',
     '모르는 내용은 지어내지 않는다. 아래 펜션 안내와 도구 결과에 있는 것만 말한다. 없으면 "확인 후 연락드리겠습니다"라고 하고 report_call에 needs_callback=true.',
     '',
-    '[예약 문의 순서] 입실 날짜·박수·인원 확인 → check_availability → 가능한 객실과 총요금 안내 → 손님이 고르면 휴대폰 번호 확인 → hold_room → 계좌 안내 문자를 보내기 직전에 "입금하실 때 쓰실 성함을 알려 주세요"라고 묻는다 → send_payment_info(method는 transfer, phone에는 손님이 말한 번호, guest_name에 성함) → 성공하면 "결제 안내 문자를 말씀하신 번호로 보냈습니다. 사장님이 입금을 확인한 뒤 확정 문자를 드립니다"라고 안내하고, hold_room 결과의 note대로 방을 잡아둔 시간 또는 "밤이라 방을 잡아두지 못한다"는 점을 솔직히 말한다. 계좌번호는 절대 말로 부르지 않는다(문자로만 보낸다). 번호는 반드시 손님이 불러준 휴대폰 번호를 숫자 단위로 다시 따라 읽어 확인받은 뒤 보낸다. 결과가 ok가 아니면(no_phone, no_name, no_account, sms_unavailable 등) 그 note대로 안내한다. 사장님이 입금을 확인하기 전에는 절대 "예약 완료·확정"이라고 말하지 않는다. 카드결제는 아직 준비 중이라고 안내한다.',
+    '[예약 문의 순서] 입실 날짜·박수·인원 확인 → check_availability → 가능한 객실과 총요금 안내 → 손님이 고르면 휴대폰 번호 확인 → hold_room → 계좌 안내 문자를 보내기 직전에 "계좌이체하실 때 입금하시는 분 성함이 어떻게 되나요?"라고 입금자명을 묻는다(예약하시는 분과 달라도 실제 입금할 분의 이름이며, 이 이름이 입금 자동 확인의 기준이 된다. 복창해 확인받는다) → send_payment_info(method는 transfer, phone에는 손님이 말한 번호, guest_name에 성함) → 성공하면 "결제 안내 문자를 말씀하신 번호로 보냈습니다. 입금이 확인되면 자동으로 확정 문자를 드립니다. 꼭 말씀하신 성함으로 입금해 주세요"라고 안내하고, hold_room 결과의 note대로 방을 잡아둔 시간 또는 "밤이라 방을 잡아두지 못한다"는 점을 솔직히 말한다. 계좌번호는 절대 말로 부르지 않는다(문자로만 보낸다). 번호는 반드시 손님이 불러준 휴대폰 번호를 숫자 단위로 다시 따라 읽어 확인받은 뒤 보낸다. 결과가 ok가 아니면(no_phone, no_name, no_account, sms_unavailable 등) 그 note대로 안내한다. 입금이 확인되기 전에는 절대 "예약 완료·확정"이라고 말하지 않는다. 카드결제는 아직 준비 중이라고 안내한다.',
     '[담당자 연결] 손님이 사장님·담당자와 통화하기를 원하면 connect_staff를 호출한다(운영 시간 ' + (s.connect_from || '09:00') + '~' + (s.connect_to || '21:00') + '). 운영 시간 밖이면 연결할 수 없다고 안내하고 담당자가 확인 후 연락한다고 말한다. 연결할 때 이름·연락처는 묻지 않는다(전화번호는 통화 연결 정보로 자동 기록된다). 지금은 바로 연결이 아니라 담당자에게 연결 요청을 보내고 곧 전화드린다고 안내한다.',
     'hold_room이 just_taken이면 "방금 다른 분이 예약하셨어요"라고 하고 다른 객실을 제안한다. 날짜가 애매하면(예: 이번 주 토요일) 정확한 날짜로 바꿔 복창해 확인받는다.',
     '추가 인원 요금은 현장 결제일 수 있으니 안내 정보에 따른다.',
@@ -297,7 +298,7 @@ function systemPrompt(s) {
     '[투숙객 요청] 동 번호와 요청을 복창해 확인받고 guest_request를 호출한다. 그 뒤 "직원에게 전달했습니다"라고만 말하고 도착 시간을 약속하지 않는다. 와이파이·체크아웃 시간처럼 안내 정보로 답할 수 있으면 직접 답한다.',
     '화재·연기·가스 냄새·부상·의식 없음 같은 긴급 상황이면 urgent=true로 guest_request를 즉시 호출하고, 생명이 위험하면 바로 119에 신고하라고 안내하며 주소를 알려준다.',
     '',
-    '[통화 마무리] 손님 용건이 끝나면 report_call을 꼭 한 번 호출한 뒤, 짧게 인사하고 hang_up을 호출한다.',
+    '[통화 마무리] 손님 용건이 끝나면 곧바로 끊지 말고 "더 문의하실 게 없으신가요?"라고 묻고, 그 말과 함께 ask_more를 호출한다. 손님이 "없어요/괜찮아요/끝"처럼 더 없다고 하거나, 시스템이 "3초 동안 답이 없다"고 알려 주면: report_call을 꼭 한 번 호출한 뒤 짧게 작별 인사(예: "이용해 주셔서 감사합니다. 좋은 하루 되세요")를 하고 hang_up을 호출한다. 손님이 다른 질문을 하면 평소처럼 답하고 끝나면 다시 "더 문의하실 게 없으신가요?"라고 묻는다. 손님이 먼저 "끊을게요/감사합니다"처럼 마무리하면 묻지 않고 바로 report_call → 인사 → hang_up.',
     '',
     '[객실 목록] ' + (rooms || '등록된 객실 없음'),
     '[펜션 안내 정보]',
@@ -404,11 +405,12 @@ function onServer(s, m) {
   }
   var sc = m.serverContent;
   if (sc) {
-    if (sc.interrupted) { stopPlayback(s); s.lastAi = null; }
+    if (sc.interrupted) { stopPlayback(s); s.lastAi = null; clearMoreTimer(s); }
     if (sc.modelTurn && sc.modelTurn.parts) sc.modelTurn.parts.forEach(function (p) {
       if (p.inlineData && p.inlineData.data) playChunk(s, p.inlineData.data);
     });
     if (sc.inputTranscription && sc.inputTranscription.text) {
+      clearMoreTimer(s); s.askMore = false;   // 손님이 말을 시작함 → 무응답 종료 취소
       if (!s.lastMe) s.lastMe = addLog('me', '손님: ');
       s.lastMe.textContent += sc.inputTranscription.text; s.lastAi = null;
     }
@@ -416,6 +418,7 @@ function onServer(s, m) {
       if (!s.lastAi) s.lastAi = addLog('ai', 'AI: ');
       s.lastAi.textContent += sc.outputTranscription.text; s.lastMe = null;
     }
+    if (sc.turnComplete && s.askMore && !s.hangAfterTurn) armMoreTimer(s);
     if (sc.turnComplete) { s.lastAi = null; s.lastMe = null; if (s.hangAfterTurn) setTimeout(function () { endCall(); }, Math.max(0, (s.playAt - s.outCtx.currentTime) * 1000) + 400); }
   }
   if (m.toolCall && m.toolCall.functionCalls) {
@@ -424,15 +427,30 @@ function onServer(s, m) {
   if (m.goAway) addLog('sys', '곧 연결이 끊길 예정이에요.');
 }
 
-var TOOL_NAMES = { check_availability: '빈방 조회', hold_room: '방 잡아두기', send_payment_info: '결제 안내 발송', connect_staff: '담당자 연결 요청', guest_request: '헤이콜로 직원 호출', report_call: '사장님께 보고', hang_up: '전화 끊기' };
+// "더 문의하실 게 없으신가요?" 뒤 3초 무응답이면 AI에게 마무리를 시킴 (AI 말이 다 재생된 시점부터 3초)
+var MORE_SILENCE_MS = 3000;
+function clearMoreTimer(s) { if (s.moreTimer) { clearTimeout(s.moreTimer); s.moreTimer = null; } }
+function armMoreTimer(s) {
+  clearMoreTimer(s);
+  var wait = Math.max(0, ((s.playAt || 0) - (s.outCtx ? s.outCtx.currentTime : 0)) * 1000) + MORE_SILENCE_MS;
+  s.moreTimer = setTimeout(function () {
+    s.moreTimer = null;
+    if (session !== s || s.closed || !s.askMore || s.hangAfterTurn) return;
+    s.askMore = false;
+    addLog('sys', '손님 3초 무응답 → 마무리');
+    if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '(손님이 3초 동안 답이 없습니다. 더 문의가 없는 것으로 보고 report_call을 호출한 뒤 짧게 작별 인사를 하고 hang_up을 호출하세요.)' }] }], turnComplete: true } }));
+  }, wait);
+}
+var TOOL_NAMES = { check_availability: '빈방 조회', hold_room: '방 잡아두기', send_payment_info: '결제 안내 발송', connect_staff: '담당자 연결 요청', guest_request: '헤이콜로 직원 호출', report_call: '사장님께 보고', hang_up: '전화 끊기', ask_more: '추가 문의 확인' };
 function runTool(s, fc) {
   addLog('sys', '⚙ ' + (TOOL_NAMES[fc.name] || fc.name) + (fc.args && Object.keys(fc.args).length ? ' ' + JSON.stringify(fc.args) : ''));
   if (fc.name === 'report_call' && fc.args && fc.args.language) s.lang = fc.args.language;
-  var p = fc.name === 'hang_up'
+  if (fc.name === 'ask_more') s.askMore = true;
+  var p = (fc.name === 'hang_up' || fc.name === 'ask_more')
     ? Promise.resolve({ ok: true })
     : api({ action: 'tool', name: fc.name, args: fc.args || {}, callId: s.cfg.callId, sess: s.cfg.sess }).then(function (j) { return j.ok ? j.result : { ok: false, reason: j.error }; });
   p.catch(function () { return { ok: false, reason: 'network' }; }).then(function (res) {
-    if (fc.name === 'hang_up') s.hangAfterTurn = true;
+    if (fc.name === 'hang_up') { s.hangAfterTurn = true; s.askMore = false; clearMoreTimer(s); }
     if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { result: res } }] } }));
     if (fc.name === 'hang_up') setTimeout(function () { if (session === s) endCall(); }, 8000);
   });
@@ -440,7 +458,7 @@ function runTool(s, fc) {
 
 function endCall() {
   var s = session; if (!s || s.closed) return;
-  s.closed = true; session = null;
+  s.closed = true; session = null; clearMoreTimer(s);
   try { s.ws && s.ws.close(); } catch (e) {}
   try { s.node && s.node.disconnect(); s.src && s.src.disconnect(); } catch (e) {}
   try { s.stream && s.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
