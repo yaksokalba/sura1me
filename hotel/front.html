@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>테스트 호텔 — 프런트 (미니 PMS)</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--ink:#1d2433;--sub:#667085;--line:#e4e7ec;--brand:#2f5bea;--bg:#f6f7fb}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:var(--ink);background:var(--bg);font-size:14px}
+header{background:#fff;border-bottom:1px solid var(--line);padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:17px}.banner{background:#fff4e5;color:#b54708;font-size:12px;padding:6px 14px}
+main{padding:12px;max-width:1200px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;overflow:auto}
+h2{font-size:15px;margin:0 0 8px}
+button{padding:7px 10px;border:0;border-radius:7px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer;font-size:13px}
+button.g{background:#eef2ff;color:var(--brand)}button.r{background:#fef3f2;color:#b42318}
+input,select{padding:7px;border:1px solid var(--line);border-radius:7px;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;white-space:nowrap}
+th{color:var(--sub);font-weight:600;background:#fafbfc}
+.grid td,.grid th{text-align:center;padding:4px;min-width:44px}.grid td.n{text-align:left}
+.c-confirmed{background:#d1fadf}.c-hold{background:#fef0c7}.c-request{background:#fef0c7}.today{outline:2px solid var(--brand)}
+.lastd{background:#eef2ff}
+.st{font-size:11.5px;padding:1px 7px;border-radius:99px;background:#f2f4f7}
+.st.hold,.st.request{background:#fef0c7}.st.confirmed{background:#d1fadf}.st.expired,.st.canceled{background:#f2f4f7;color:var(--sub)}
+.st.review{background:#fee4e2;color:#b42318}.st.done{background:#d1fadf}.st.failed{background:#fee4e2;color:#b42318}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.muted{color:var(--sub)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:860px){.cols{grid-template-columns:1fr}}
+</style></head><body>
+<div class="banner">시험용 미니 PMS · 가상 객실/가상 예약 · 실제 결제·환불 없음 · 누구나 초기화할 수 있는 시험 화면입니다</div>
+<header><h1>테스트 호텔 프런트</h1>
+ <div class="bar">시험 시계 <b id="tnow">-</b>
+  <input type="datetime-local" id="clk"><button id="setclk">시계 바꾸기</button><button class="g" id="clk14">낮 14:00</button><button class="g" id="clk2059">20:59</button><button class="g" id="clk2101">21:01</button><button class="g" id="realclk">실제 시각</button>
+  <button class="g" onclick="location.href='index.html'">손님 홈페이지</button><button class="g" onclick="location.href='test.html'">자동 시험</button>
+ </div></header>
+<main>
+<section class="card"><h2>숙박일별 재고 <span class="muted" id="gridinfo"></span></h2>
+ <div class="bar" style="margin-bottom:8px"><input type="date" id="start"><button class="g" id="reload">새로 고침</button>
+  <span class="muted">초록=확정, 노랑=입금 대기(선점), 파란 열=마지막 객실 시험 날짜</span></div>
+ <div id="grid"></div></section>
+<section class="card"><h2>예약 (홈페이지·전화, 시드 제외)</h2><div id="bk"></div></section>
+<div class="cols">
+ <section class="card"><h2>모의 입금 보내기</h2>
+  <div class="bar"><input id="pno" placeholder="예약번호" size="14"><input id="pamt" placeholder="금액" size="9"><input id="pev" placeholder="입금 이벤트 ID(비우면 새로)" size="22">
+  <button id="psend">입금 이벤트 보내기</button></div>
+  <div class="muted" style="margin-top:6px">같은 이벤트 ID로 다시 보내면 재전송으로 처리됩니다(확정·통지 1회).</div><div id="pres"></div>
+  <h2 style="margin-top:12px">입금 이벤트</h2><div id="pays"></div></section>
+ <section class="card"><h2>모의 환불</h2>
+  <div class="bar">다음 환불 <select id="rf"><option>0</option><option>1</option><option>2</option></select>번 일부러 실패 <button class="g" id="rfset">적용</button> <span class="muted" id="rfnow"></span></div>
+  <div id="refs" style="margin-top:8px"></div>
+  <h2 style="margin-top:12px">시험 데이터</h2>
+  <div class="bar"><button class="r" id="seed">초기화 + 무작위 예약 다시 만들기</button><button class="g" id="expire">만료 처리 지금 실행</button></div></section>
+</div>
+<section class="card"><h2>사건 기록 (최근 120건, 시각은 시험 시계)</h2><div id="ev"></div></section>
+</main>
+<script>
+var API='https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/mini-pms';var D=null;
+function $(i){return document.getElementById(i)}
+function call(b){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json()})}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function won(n){return (n||0).toLocaleString('ko-KR')}
+function kst(iso){if(!iso)return '';var t=new Date(Date.parse(iso)+9*3600e3).toISOString();return t.slice(5,10)+' '+t.slice(11,19)}
+function addDays(d,n){var t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
+var SK={hold:'입금대기',request:'접수(방X)',confirmed:'확정',expired:'만료',canceled:'취소'};
+function load(){call({action:'front',start:$('start').value||undefined,days:14}).then(function(d){D=d;render()})}
+function render(){
+  var d=D;$('tnow').textContent=d.test_now+(d.clock_offset_sec?' (시험)':'');$('start').value=d.start;$('rfnow').textContent='현재 남은 실패 '+d.refund_fail_next+'번';
+  var today=d.test_now.slice(0,10),days=[];for(var i=0;i<d.days;i++)days.push(addDays(d.start,i));
+  var map={};d.nights.forEach(function(n){map[n.room_id+'|'+n.night]=n});
+  var h='<table class="grid"><tr><th>객실</th>'+days.map(function(x){return '<th class="'+(x===today?'today':'')+(x===d.last_room_date?' lastd':'')+'">'+x.slice(5)+'</th>'}).join('')+'</tr>';
+  d.rooms.forEach(function(r){h+='<tr><td class="n">'+esc(r.name)+' <span class="muted">'+esc(r.type)+'</span></td>'+days.map(function(x){var n=map[r.id+'|'+x];
+    return '<td class="'+(n?'c-'+n.status:'')+(x===d.last_room_date&&!n?' lastd':'')+'" title="'+(n?esc(n.no):'')+'">'+(n?(n.no.indexOf('-S')>0||n.no.indexOf('-L')>0?'●':esc(n.no.slice(-4))):'')+'</td>'}).join('')+'</tr>'});
+  var free={};days.forEach(function(x){free[x]=d.rooms.length-d.rooms.filter(function(r){return map[r.id+'|'+x]}).length});
+  h+='<tr><td class="n"><b>남은 객실</b></td>'+days.map(function(x){return '<td><b>'+free[x]+'</b></td>'}).join('')+'</tr></table>';
+  $('grid').innerHTML=h;$('gridinfo').textContent='(체크아웃 날짜는 비어 있는 것으로 계산 · 마지막 객실 시험 날짜 '+(d.last_room_date||'-')+')';
+  var rn={};d.rooms.forEach(function(r){rn[r.id]=r.name});
+  $('bk').innerHTML=d.bookings.length?'<table><tr><th>예약번호</th><th>경로</th><th>객실</th><th>숙박</th><th>금액</th><th>상태</th><th>선점 만료</th><th>결제</th><th>환불</th><th>생성(시험)</th><th></th></tr>'+d.bookings.map(function(b){
+    return '<tr><td><b>'+esc(b.no)+'</b></td><td>'+esc(b.source)+'</td><td>'+esc(rn[b.room_id])+'</td><td>'+b.checkin.slice(5)+'~'+b.checkout.slice(5)+'</td><td>'+won(b.total)+'</td><td><span class="st '+b.status+'">'+SK[b.status]+'</span></td><td>'+kst(b.hold_until)+'</td><td>'+(b.pay_status==='paid'?'완료':'대기')+'</td><td><span class="st '+b.refund_status+'">'+b.refund_status+'</span></td><td>'+kst(b.created_test)+'</td><td>'+
+      (['hold','request','confirmed'].indexOf(b.status)>=0?'<button class="r" data-cancel="'+esc(b.no)+'">취소</button> ':'')+
+      (['hold','request'].indexOf(b.status)>=0?'<button class="g" data-pay="'+esc(b.no)+'" data-amt="'+b.total+'">입금</button>':'')+'</td></tr>'}).join('')+'</table>':'<div class="muted">아직 없음</div>';
+  $('bk').querySelectorAll('[data-cancel]').forEach(function(x){x.onclick=function(){cancel(x.dataset.cancel)}});
+  $('bk').querySelectorAll('[data-pay]').forEach(function(x){x.onclick=function(){$('pno').value=x.dataset.pay;$('pamt').value=x.dataset.amt;$('pev').value='';$('pno').scrollIntoView({behavior:'smooth'})}});
+  $('pays').innerHTML=d.payments.length?'<table><tr><th>이벤트</th><th>예약</th><th>금액</th><th>결과</th><th>시각</th><th></th></tr>'+d.payments.map(function(p){
+    return '<tr><td>'+esc(p.event_id)+'</td><td>'+esc(p.booking_no)+'</td><td>'+won(p.amount)+'</td><td><span class="st '+(p.result.indexOf('review')===0?'review':p.result)+'">'+esc(p.result)+'</span></td><td>'+kst(p.test_at)+'</td><td><button class="g" data-re="'+esc(p.event_id)+'" data-no="'+esc(p.booking_no)+'" data-amt="'+p.amount+'">재전송</button></td></tr>'}).join('')+'</table>':'<div class="muted">없음</div>';
+  $('pays').querySelectorAll('[data-re]').forEach(function(x){x.onclick=function(){sendPay(x.dataset.no,+x.dataset.amt,x.dataset.re)}});
+  $('refs').innerHTML=d.refunds.length?'<table><tr><th>#</th><th>예약</th><th>금액</th><th>상태</th><th>시도</th><th></th></tr>'+d.refunds.map(function(r){
+    return '<tr><td>'+r.id+'</td><td>'+esc(r.booking_no)+'</td><td>'+won(r.amount)+'</td><td><span class="st '+r.status+'">'+r.status+'</span></td><td>'+r.attempts+'</td><td><button class="g" data-rf="'+r.id+'">'+(r.status==='done'?'중복 요청':'재시도')+'</button></td></tr>'}).join('')+'</table>':'<div class="muted">없음</div>';
+  $('refs').querySelectorAll('[data-rf]').forEach(function(x){x.onclick=function(){call({action:'refund',refund_id:+x.dataset.rf}).then(function(r){alert('환불 결과: '+r.status+(r.already?' (이미 완료 — 다시 환불하지 않음)':''));load()})}});
+  $('ev').innerHTML='<table><tr><th>#</th><th>시각(시험)</th><th>예약</th><th>사건</th><th>내용</th></tr>'+d.events.map(function(e){return '<tr><td>'+e.id+'</td><td>'+kst(e.test_at)+'</td><td>'+esc(e.booking_no||'')+'</td><td>'+esc(e.kind)+'</td><td class="muted" style="white-space:normal">'+esc(JSON.stringify(e.detail))+'</td></tr>'}).join('')+'</table>';
+}
+function sendPay(no,amt,ev){call({action:'pay',no:no,amount:amt,event_id:ev}).then(function(r){$('pres').innerHTML='<div style="margin-top:6px">결과: <b>'+esc(r.result)+'</b>'+(r.duplicate?' (재전송 — 다시 처리하지 않음)':'')+' · 이벤트 '+esc(ev)+'</div>';load()})}
+$('psend').onclick=function(){var ev=$('pev').value.trim()||('desk-'+Date.now());$('pev').value=ev;sendPay($('pno').value.trim(),parseInt($('pamt').value,10),ev)};
+function cancel(no){call({action:'quote',no:no}).then(function(q){
+  if(!q.ok){alert('취소 불가: '+q.reason);return}
+  if(!confirm(no+' 취소\n체크인까지 '+q.days_before+'일 · 환불 '+q.pct+'% = '+won(q.amount)+'원(모의)\n이 금액에 동의하고 취소할까요?'))return;
+  call({action:'cancel',no:no,agree:q.amount}).then(function(r){alert(r.ok?('취소됨 · 재고 해제 · 환불 '+(r.refund?r.refund.status:'없음')):('실패: '+r.reason));load()});
+})}
+function setClock(v){call({action:'clock',kst:v}).then(function(){load()})}
+$('setclk').onclick=function(){if($('clk').value)setClock($('clk').value)};
+function todayAt(hm){return (D?D.test_now.slice(0,10):new Date(Date.now()+9*3600e3).toISOString().slice(0,10))+'T'+hm}
+$('clk14').onclick=function(){setClock(todayAt('14:00'))};$('clk2059').onclick=function(){setClock(todayAt('20:59'))};$('clk2101').onclick=function(){setClock(todayAt('21:01'))};
+$('realclk').onclick=function(){call({action:'clock',reset:true}).then(load)};
+$('rfset').onclick=function(){call({action:'refund_fail',n:+$('rf').value}).then(load)};
+$('seed').onclick=function(){if(confirm('시험 예약을 모두 지우고 무작위 예약을 다시 만들까요?'))call({action:'seed',seed:7}).then(load)};
+$('expire').onclick=function(){call({action:'expire'}).then(function(r){alert('만료 처리 '+r.expired+'건');load()})};
+$('reload').onclick=load;load();setInterval(load,15000);
+</script>
+</body></html>

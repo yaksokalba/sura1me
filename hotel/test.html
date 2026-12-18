@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>테스트 호텔 — 자동 시험 (자비스 검수안)</title>
+<meta name="robots" content="noindex">
+<style>
+body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;margin:0;background:#f6f7fb;color:#1d2433;font-size:14px}
+main{max-width:900px;margin:0 auto;padding:14px}h1{font-size:18px}
+button{padding:10px 14px;border:0;border-radius:8px;background:#2f5bea;color:#fff;font-weight:600;font-size:14px}
+.t{background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:10px 12px;margin:8px 0}
+.t b{display:inline-block;min-width:48px}.pass{color:#12805c}.fail{color:#b42318}
+pre{white-space:pre-wrap;font-size:12px;background:#f8f9fb;padding:8px;border-radius:6px;margin:6px 0 0;max-height:220px;overflow:auto}
+textarea{width:100%;height:160px;font-size:12px}
+</style></head><body><main>
+<h1>자동 시험 — 자비스 검수안 ①②③</h1>
+<p>시작하면 <b>테스트 호텔 데이터를 초기화</b>하고(가상 데이터만), 시험 시계를 오늘 14:00으로 맞춘 뒤 실제 서버(mini-pms)에 요청을 보내 검사합니다. 끝나면 시계를 실제 시각으로 되돌립니다.</p>
+<button id="run">시험 시작</button> <span id="sum"></span>
+<div id="out"></div>
+<h1>결과 요약 (일지 붙여넣기용)</h1><textarea id="txt" readonly></textarea>
+<script>
+var API='https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/mini-pms';
+function call(b){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json()})}
+function addDays(d,n){var t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
+var results=[];
+function show(id,name,ok,ev){results.push({id:id,name:name,ok:ok});var d=document.createElement('div');d.className='t';
+  d.innerHTML='<b class="'+(ok?'pass':'fail')+'">'+(ok?'통과':'실패')+'</b> '+id+' '+name+'<pre></pre>';d.querySelector('pre').textContent=JSON.stringify(ev,null,1);document.getElementById('out').appendChild(d)}
+async function front(){return call({action:'front',days:31})}
+async function freeRoom(ci,co,skip){var a=await call({action:'avail',checkin:ci,checkout:co,guests:2});var r=a.rooms.filter(function(x){return x.free&&(skip||[]).indexOf(x.room_id)<0});return r[0]}
+function evCount(f,no,kind){return f.events.filter(function(e){return e.booking_no===no&&e.kind===kind}).length}
+async function run(){
+  document.getElementById('run').disabled=true;document.getElementById('out').innerHTML='';results=[];
+  var started=new Date().toISOString();
+  var info=await call({action:'seed',seed:7});
+  var real=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+  await call({action:'clock',kst:real+'T14:00'});
+  var I=await call({action:'info'});var today=I.test_now.slice(0,10),L=I.last_room_date,lastRoom=I.rooms.find(function(r){return r.name===I.last_room});
+
+  // ① 마지막 객실 동시 선점
+  var a1=await call({action:'avail',checkin:L,checkout:addDays(L,1),guests:2});
+  var freeBefore=a1.rooms.filter(function(r){return r.free}).map(function(r){return r.name});
+  var two=await Promise.all([1,2].map(function(i){return call({action:'book',room_id:lastRoom.id,checkin:L,checkout:addDays(L,1),guests:2,name:'동시손님'+i,phone:'010-0000-000'+i})}));
+  var okN=two.filter(function(r){return r.ok}).length,taken=two.filter(function(r){return r.reason==='just_taken'}).length;
+  var a2=await call({action:'avail',checkin:L,checkout:addDays(L,1),guests:2});
+  show('①-1','마지막 객실에 별도 요청 2건 동시 제출 → 선점 1건, 나머지 거절',okN===1&&taken===1&&freeBefore.length===1&&a2.rooms.every(function(r){return !r.free}),{freeBefore:freeBefore,responses:two,freeAfter:a2.rooms.filter(function(r){return r.free}).length});
+  var five=await Promise.all([1,2,3,4,5].map(function(i){return call({action:'book',room_id:lastRoom.id,checkin:addDays(L,1),checkout:addDays(L,2),guests:2,name:'다섯'+i})}));
+  var ok5=five.filter(function(r){return r.ok});
+  show('①-2','같은 객실·숙박일 5건 동시 → 활성 선점 1건 (체크아웃 날짜부터 다음 손님 가능)',ok5.length===1&&five.filter(function(r){return r.reason==='just_taken'}).length===4,{responses:five.map(function(r){return r.ok?r.no:r.reason}),note:'①-1 예약의 체크아웃 날('+addDays(L,1)+')에 체크인한 예약이 성공해야 함'});
+  for(const r of two.concat(five)){if(r.ok){var q=await call({action:'quote',no:r.no});await call({action:'cancel',no:r.no,agree:q.amount})}}
+
+  // ② 입금 확정·재전송·만료·재판매
+  var ci=addDays(today,10),co=addDays(today,11);
+  var room=await freeRoom(ci,co);
+  var h=await call({action:'book',room_id:room.room_id,checkin:ci,checkout:co,guests:2,name:'입금손님'});
+  var ev='T2-'+Date.now();
+  var p1=await call({action:'pay',event_id:ev,no:h.no,amount:h.total});
+  var p2=await call({action:'pay',event_id:ev,no:h.no,amount:h.total});
+  var f=await front();var bk=f.bookings.find(function(b){return b.no===h.no});
+  show('②-1','선점 유효시간 내 모의 입금 → 같은 예약번호 확정 / 같은 이벤트 재전송 → 확정·통지 각 1회',
+    p1.result==='confirmed'&&p2.duplicate===true&&bk.status==='confirmed'&&evCount(f,h.no,'confirmed')===1&&evCount(f,h.no,'notify_guest')===1,
+    {hold:h,first:p1,resend:p2,status:bk.status,confirmed_events:evCount(f,h.no,'confirmed'),notify_events:evCount(f,h.no,'notify_guest')});
+  var h3=await call({action:'book',room_id:room.room_id,checkin:addDays(today,12),checkout:addDays(today,13),guests:2,name:'동시입금'});
+  var ev3='T2c-'+Date.now();
+  var pp=await Promise.all([1,2,3].map(function(){return call({action:'pay',event_id:ev3,no:h3.no,amount:h3.total})}));
+  f=await front();
+  show('②-2','같은 입금 이벤트 3건 동시 수신 → 처리 1건·나머지 재전송 / 확정·통지 1회',
+    pp.filter(function(r){return !r.duplicate}).length===1&&evCount(f,h3.no,'confirmed')===1&&evCount(f,h3.no,'notify_guest')===1,{responses:pp,confirmed_events:evCount(f,h3.no,'confirmed'),notify_events:evCount(f,h3.no,'notify_guest')});
+  var ce=addDays(today,14),coe=addDays(today,15);var room2=await freeRoom(ce,coe);
+  var hx=await call({action:'book',room_id:room2.room_id,checkin:ce,checkout:coe,guests:2,name:'미입금손님'});
+  await call({action:'clock',kst:today+'T14:31'});
+  var ax=await call({action:'avail',checkin:ce,checkout:coe,guests:2});var nowFree=ax.rooms.find(function(r){return r.room_id===room2.room_id}).free;
+  var resale=await call({action:'book',room_id:room2.room_id,checkin:ce,checkout:coe,guests:2,name:'재판매손님'});
+  var late=await call({action:'pay',event_id:'T2late-'+Date.now(),no:hx.no,amount:hx.total});
+  var sx=await call({action:'status',no:hx.no}),sr=await call({action:'status',no:resale.no});
+  show('②-3','미입금 30분 만료 → 재판매 가능 / 만료 후 입금은 충돌 없이 검토 대기',
+    nowFree&&resale.ok&&late.result==='review_expired'&&sx.booking.status==='expired'&&sr.booking.status==='hold',
+    {expired_hold:hx.no,room_free_after_expiry:nowFree,resale:resale,late_payment:late,old:sx.booking.status,new:sr.booking.status});
+
+  // ③ 취소·모의 환불
+  var q=await call({action:'quote',no:h.no});
+  var bad=await call({action:'cancel',no:h.no,agree:q.amount+1});
+  await call({action:'refund_fail',n:1});
+  var c=await call({action:'cancel',no:h.no,agree:q.amount});
+  var av=await call({action:'avail',checkin:ci,checkout:co,guests:2});var released=av.rooms.find(function(r){return r.room_id===room.room_id}).free;
+  var re2=await call({action:'book',room_id:room.room_id,checkin:ci,checkout:co,guests:2,name:'취소후재판매'});
+  var r1=await call({action:'refund',refund_id:c.refund_id});
+  var rr=await Promise.all([1,2,3].map(function(){return call({action:'refund',refund_id:c.refund_id})}));
+  var c2=await call({action:'cancel',no:h.no,agree:q.amount});
+  f=await front();var rf=f.refunds.filter(function(x){return x.booking_no===h.no});
+  show('③','환불 예정액 먼저 제시 → 동의 후 취소 / 재고 해제와 환불은 별도 상태 / 실패→재시도 시 환불 완료 1건',
+    q.ok&&q.pct===100&&bad.reason==='quote_mismatch'&&c.ok&&c.refund.status==='failed'&&released&&re2.ok&&r1.status==='done'&&rr.every(function(x){return x.already})&&c2.already&&rf.length===1&&rf[0].status==='done'&&evCount(f,h.no,'refund_done')===1,
+    {quote:q,wrong_agree:bad.reason,cancel:c,inventory_released:released,resold:re2.no,retry:r1,duplicate_retries:rr,cancel_again:c2,refund_rows:rf,refund_done_events:evCount(f,h.no,'refund_done')});
+
+  await call({action:'refund_fail',n:0});await call({action:'clock',reset:true});
+  var pass=results.filter(function(r){return r.ok}).length;
+  document.getElementById('sum').textContent=pass+' / '+results.length+' 통과';
+  document.getElementById('txt').value='자동 시험 '+started+' · 서버 mini-pms · '+pass+'/'+results.length+' 통과\n'+results.map(function(r){return (r.ok?'[통과] ':'[실패] ')+r.id+' '+r.name}).join('\n');
+  document.getElementById('run').disabled=false;
+}
+document.getElementById('run').onclick=function(){run().catch(function(e){show('오류','시험 중단',false,String(e));document.getElementById('run').disabled=false})};
+</script></main></body></html>

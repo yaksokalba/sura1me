@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>테스트 호텔 (가상) — 예약</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--ink:#1d2433;--sub:#667085;--line:#e4e7ec;--brand:#2f5bea;--ok:#12805c;--warn:#b54708;--bg:#f6f7fb}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px 16px}
+header h1{margin:0;font-size:19px}header p{margin:4px 0 0;color:var(--sub);font-size:13px}
+.banner{background:#fff4e5;color:var(--warn);font-size:13px;padding:8px 16px;border-bottom:1px solid #f9dbaf}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{font-size:13px;color:var(--sub);display:block;margin-bottom:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:130px}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff}
+button{padding:11px 14px;border:0;border-radius:8px;background:var(--brand);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+button.ghost{background:#eef2ff;color:var(--brand)}button:disabled{opacity:.5}
+.room{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:12px 0;gap:10px}
+.room:first-child{border-top:0}.room b{font-size:16px}.muted{color:var(--sub);font-size:13px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#ecfdf3;color:var(--ok)}.tag.no{background:#f2f4f7;color:var(--sub)}
+.msg{padding:10px;border-radius:8px;font-size:14px;margin-top:10px}.msg.ok{background:#ecfdf3;color:var(--ok)}.msg.err{background:#fef3f2;color:#b42318}
+.hint{font-size:13px;color:var(--sub);margin-top:8px}
+</style></head><body>
+<div class="banner">시험용 가상 호텔입니다. 실제 숙박·결제가 이루어지지 않습니다.</div>
+<header><h1 id="hname">테스트 호텔</h1><p>시험 시계: <span id="tnow">-</span> · <a href="front.html">프런트 화면</a></p></header>
+<main>
+<section class="card">
+  <div class="row">
+    <div><label>체크인</label><input type="date" id="ci"></div>
+    <div><label>체크아웃</label><input type="date" id="co"></div>
+    <div style="max-width:110px"><label>인원</label><select id="gs"></select></div>
+  </div>
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+    <button id="search">빈 방 보기</button>
+    <button class="ghost" id="lastday">마지막 객실 시험 날짜로</button>
+  </div>
+  <div class="hint" id="lasthint"></div>
+</section>
+<section class="card" id="result" hidden></section>
+<section class="card" id="booking" hidden></section>
+</main>
+<script>
+var API='https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/mini-pms';
+var info=null,pick=null,cur=null;
+function $(i){return document.getElementById(i)}
+function won(n){return (n||0).toLocaleString('ko-KR')+'원'}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function call(b){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json()})}
+function addDays(d,n){var t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
+var REASON={just_taken:'방금 다른 손님이 먼저 잡았습니다. 다른 객실을 골라 주세요.',too_many_guests:'인원이 객실 최대 인원을 넘습니다.',past_date:'지난 날짜는 예약할 수 없습니다.',bad_dates:'날짜를 확인해 주세요(최대 14박).',no_room:'객실을 찾을 수 없습니다.'};
+for(var i=1;i<=8;i++){var o=document.createElement('option');o.value=i;o.textContent=i+'명';if(i===2)o.selected=true;$('gs').appendChild(o)}
+call({action:'info'}).then(function(d){
+  info=d;$('hname').textContent=d.name;$('tnow').textContent=d.test_now+(d.test_clock?' (시험 시계)':'');
+  var today=d.test_now.slice(0,10);$('ci').value=today;$('co').value=addDays(today,1);
+  if(d.last_room_date)$('lasthint').textContent=d.last_room_date+' 1박은 '+d.last_room+'만 남아 있습니다(동시 선점 시험용).';
+});
+$('lastday').onclick=function(){if(!info||!info.last_room_date)return;$('ci').value=info.last_room_date;$('co').value=addDays(info.last_room_date,1);search()};
+$('search').onclick=search;
+function search(){
+  var r=$('result');r.hidden=false;r.innerHTML='<div class="muted">조회 중…</div>';$('booking').hidden=true;
+  call({action:'avail',checkin:$('ci').value,checkout:$('co').value,guests:+$('gs').value}).then(function(d){
+    if(!d.ok){r.innerHTML='<div class="msg err">'+(REASON[d.error]||'조회 실패')+'</div>';return}
+    var n=(Date.parse(d.checkout)-Date.parse(d.checkin))/864e5;
+    r.innerHTML='<div class="muted" style="margin-bottom:6px">'+d.checkin+' ~ '+d.checkout+' · '+n+'박</div>'+(d.rooms.length?d.rooms.map(function(x){
+      return '<div class="room"><div><b>'+esc(x.name)+'</b> <span class="muted">'+esc(x.type)+' · 최대 '+x.cap+'명</span><div class="muted">'+won(x.total)+' ('+won(x.price)+'/박)</div></div>'+
+        (x.free?'<button data-id="'+x.room_id+'" data-name="'+esc(x.name)+'" data-total="'+x.total+'">예약</button>':'<span class="tag no">예약 마감</span>')+'</div>'}).join(''):'<div class="muted">인원에 맞는 객실이 없습니다.</div>');
+    r.querySelectorAll('button[data-id]').forEach(function(b){b.onclick=function(){form(b.dataset)}});
+  });
+}
+function form(x){
+  pick=x;var bk=$('booking');bk.hidden=false;
+  bk.innerHTML='<b>'+esc(x.name)+'</b> · '+won(+x.total)+'<div class="row" style="margin-top:10px"><div><label>예약자 이름(가상)</label><input id="nm" maxlength="30" value="시험손님"></div><div><label>연락처(가상)</label><input id="ph" maxlength="20" value="010-0000-0000"></div></div><div style="margin-top:10px"><button id="go">이 방 잡기</button></div><div id="bmsg"></div>';
+  bk.scrollIntoView({behavior:'smooth'});
+  $('go').onclick=function(){
+    this.disabled=true;
+    call({action:'book',room_id:+x.id,checkin:$('ci').value,checkout:$('co').value,guests:+$('gs').value,name:$('nm').value,phone:$('ph').value}).then(function(d){
+      if(!d.ok){$('bmsg').innerHTML='<div class="msg err">'+(REASON[d.reason]||'예약 실패')+'</div>';$('go').disabled=false;search();return}
+      cur=d;showHold();
+    });
+  };
+}
+function showHold(){
+  var d=cur;$('booking').innerHTML='<div class="msg ok">객실을 잡았습니다. 예약번호 <b>'+esc(d.no)+'</b></div>'+
+    '<p>금액 '+won(d.total)+' · <b>'+esc(d.hold_until_kst)+'</b>(시험 시계)까지 입금하지 않으면 자동 취소됩니다.</p>'+
+    '<button id="pay">모의 입금하기</button> <button class="ghost" id="st">상태 보기</button><div id="pmsg"></div><div class="hint">모의 입금은 실제 돈이 오가지 않습니다.</div>';
+  $('pay').onclick=function(){
+    var ev='web-'+d.no+'-'+Date.now();this.disabled=true;
+    call({action:'pay',event_id:ev,no:d.no,amount:d.total}).then(function(r){
+      var t={confirmed:'입금이 확인되어 예약이 확정되었습니다.',review_expired:'입금 기한이 지나 확정되지 않았습니다. 프런트 확인 대기로 넘어갔습니다.',review_amount:'금액이 달라 프런트 확인 대기입니다.',review_double:'이미 확정된 예약입니다. 중복 입금은 프런트가 확인합니다.'}[r.result]||('처리 결과: '+r.result);
+      $('pmsg').innerHTML='<div class="msg '+(r.result==='confirmed'?'ok':'err')+'">'+t+'</div>';
+    });
+  };
+  $('st').onclick=function(){call({action:'status',no:d.no}).then(function(r){
+    var b=r.booking||{};var S={hold:'입금 대기(방 잡음)',request:'접수(방 안 잡음)',confirmed:'확정',expired:'만료',canceled:'취소'};
+    $('pmsg').innerHTML='<div class="msg ok">상태: '+(S[b.status]||b.status)+' · 결제 '+(b.pay_status==='paid'?'완료':'대기')+' · 환불 '+b.refund_status+'</div>';
+  })};
+}
+</script>
+</body></html>
