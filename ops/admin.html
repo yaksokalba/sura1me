@@ -94,6 +94,8 @@ function sum(o, k, v) { o[k] = (o[k] || 0) + (v || 0); }
 function render() {
   if (!DATA) return;
   var hide = $('hideTest').checked, days = DATA.days, meta = {};
+  var first = DATA.rows.length ? DATA.rows[0].day : null;   // 기록이 시작된 날부터만 센다 (아직 며칠 안 쌓였을 때 월 환산이 낮게 나오는 것 방지)
+  var eff = days; if (first) { var el = Math.floor((Date.parse(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) - Date.parse(first)) / 86400e3) + 1; eff = Math.max(1, Math.min(days, el)); }
   DATA.shops.forEach(function (s) { meta[s.code] = s; });
   var per = {}, daily = {};
   DATA.rows.forEach(function (r) {
@@ -104,15 +106,15 @@ function render() {
     if (r.calls || r.msgs_req || r.msgs_info || r.bookings) p.active++;
     sum(daily, r.day, r.calls);
   });
-  var list = Object.keys(per).map(function (c) { var p = per[c], m = meta[c] || {}; p.name = m.name || c; p.devices = m.devices || 0; p.last = m.last_day || ''; p.mcost = days ? p.call_cost / days * 30 : 0; return p; });
+  var list = Object.keys(per).map(function (c) { var p = per[c], m = meta[c] || {}; p.name = m.name || c; p.devices = m.devices || 0; p.last = m.last_day || ''; p.mcost = p.call_cost / eff * 30; return p; });
   var T = {}; list.forEach(function (p) { Object.keys(p).forEach(function (k) { if (typeof p[k] === 'number') sum(T, k, p[k]); }); });
-  var shopsN = list.length, perShopMonth = shopsN ? T.call_cost / days * 30 / shopsN : 0;
+  var shopsN = list.length, perShopMonth = shopsN ? T.call_cost / eff * 30 / shopsN : 0;
   var tiles = [
     ['사용 업체', shopsN + '곳', '기간 중 활동한 업체'],
     ['AI 통화', n0(T.calls || 0) + '건', '예약폰 ' + n0(T.calls_reserve || 0) + ' · 투숙객폰 ' + n0(T.calls_guest || 0)],
     ['통화 시간', n0((T.call_sec || 0) / 60) + '분', '건당 평균 ' + ((T.calls ? T.call_sec / T.calls : 0)).toFixed(0) + '초'],
     ['AI 통화 추정 비용', won(T.call_cost || 0), '분당 ' + DATA.win_per_min + '원 추정 · 실제 청구서로 보정'],
-    ['월 환산 추정(전체)', won((T.call_cost || 0) / days * 30), '기간 평균 × 30일'],
+    ['월 환산 추정(전체)', won((T.call_cost || 0) / eff * 30), '기록된 ' + eff + '일 평균 × 30일'],
     ['업체 1곳 월 추정', won(perShopMonth), '1만 곳이면 ' + won(perShopMonth * 10000)],
     ['직원 호출(음성 메시지)', n0(T.msgs_req || 0) + '건', '안내·알림 ' + n0(T.msgs_info || 0) + '건'],
     ['문자 발송', n0(T.sms_sent || 0) + '건', '실패 ' + n0(T.sms_failed || 0) + '건'],
@@ -144,7 +146,7 @@ function render() {
   Array.prototype.forEach.call(tb.querySelectorAll('th'), function (th) { th.onclick = function () { var k = th.getAttribute('data-k'); SORT = { k: k, d: SORT.k === k ? -SORT.d : -1 }; render(); }; });
   $('notes').innerHTML = '<b>읽는 법</b><br>• AI 통화 비용은 통화 초 × 분당 ' + DATA.win_per_min + '원으로 추정한 값이에요. 실제 청구서가 나오면 단가를 고쳐야 해요.<br>' +
     '• 직원 호출은 카운터·QR에서 직원 폰으로 간 호출 수이고, "안내"는 시스템이 보낸 알림이에요. 사장님이 직접 쓴 정도는 직원 호출·예약·활동일로 보세요.<br>' +
-    '• 통계는 열 때마다 일별로 저장돼요. 이 기능을 켠 날 이전의 기록은 서버에 남아 있던 만큼만 집계돼요.<br>' +
+    '• 통계는 열 때마다 일별로 저장돼요. 기록은 ' + (first || '-') + '부터 있어서 월 환산은 그 ' + eff + '일 평균으로 계산해요.<br>' +
     '• 아직 세지 못하는 것: 카운터 로그인 횟수, Gemini 번역 호출 수(저장된 번역 건수만 표시), 전화 중계 서버의 실제 통화(배포 전), 문자 회선비.';
 }
 document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !$('login').classList.contains('hide')) load(); });
