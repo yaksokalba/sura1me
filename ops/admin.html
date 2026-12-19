@@ -198,6 +198,13 @@ function build() {
     p.name = m.name || c; p.devices = m.devices || 0; p.last = m.last_day || ''; p.min = p.call_sec / 60;
     p.avg = p.calls ? p.call_sec / p.calls : 0; p.mcost = p.call_cost / eff * 30; return p;
   });
+  T.ai_chats = 0; daily.ai_chats = {};
+  (DATA.chat || []).forEach(function (r) {
+    if (hide && TEST_RE.test(r.shop_code)) return;
+    T.ai_chats += r.n || 0; daily.ai_chats[r.day] = (daily.ai_chats[r.day] || 0) + (r.n || 0);
+    var p = per[r.shop_code]; if (p) p.ai_chats = (p.ai_chats || 0) + (r.n || 0);
+  });
+  list.forEach(function (p) { p.ai_chats = p.ai_chats || 0; });
   var calls = (DATA.calls || []).filter(function (c) { return !(hide && TEST_RE.test(c.shop_code)); });
   return { list: list, per: per, daily: daily, T: T, eff: eff, first: first, meta: meta, calls: calls, days: days };
 }
@@ -249,6 +256,7 @@ function vDash(B, v) {
     ['AI 통화 추정 비용', won(T.call_cost), '분당 ' + DATA.win_per_min + '원 추정', 'cost'],
     ['월 환산 추정', won(T.call_cost / B.eff * 30), '기록된 ' + B.eff + '일 평균 × 30일', 'cost'],
     ['업체 1곳 월 추정', won(pm), '1만 곳이면 ' + BIG(pm * 10000), 'cost'],
+    ['AI 문자 채팅', n0(T.ai_chats) + '건', '질문 1번 = 1건 (글 요금)', 'calls'],
     ['직원 호출(음성 메시지)', n0(T.msgs_req) + '건', '안내·알림 ' + n0(T.msgs_info) + '건', 'staff'],
     ['문자 발송', n0(T.sms_sent) + '건', '실패 ' + n0(T.sms_failed) + '건', 'sms'],
     ['예약', n0(T.bookings) + '건', '결제완료 ' + n0(T.bookings_paid) + ' · 취소 ' + n0(T.bookings_canceled), 'book'],
@@ -262,9 +270,9 @@ function vDash(B, v) {
 }
 function vCalls(B, v) {
   var T = B.T;
-  var c = card(); c.appendChild(tiles([['AI 통화', n0(T.calls) + '건'], ['통화 시간', n0(T.call_sec / 60) + '분'], ['건당 평균', (T.calls ? Math.round(T.call_sec / T.calls) : 0) + '초'], ['예약폰', n0(T.calls_reserve) + '건', '예약·문의 전화'], ['투숙객폰', n0(T.calls_guest) + '건', '투숙 중 요청'], ['직원 콜백 필요', n0(T.calls_cb) + '건', '사람이 다시 연락']])); v.appendChild(c);
-  v.appendChild(chart(B, 'calls', '하루별 통화 수', '건')); v.appendChild(chart(B, 'call_sec', '하루별 통화 시간', '초'));
-  var s = card('업체별 AI 통화', '업체를 누르면 세부 내용'); s.appendChild(table('callsShop', [shopCol, ['calls', '통화', function (r) { return n0(r.calls); }], ['min', '분', function (r) { return n0(r.min); }], ['avg', '평균(초)', function (r) { return n0(r.avg); }], ['calls_reserve', '예약폰', function (r) { return n0(r.calls_reserve); }], ['calls_guest', '투숙객폰', function (r) { return n0(r.calls_guest); }], ['calls_cb', '콜백필요', function (r) { return n0(r.calls_cb); }], ['call_cost', '추정비용', function (r) { return won(r.call_cost); }]], B.list, openShop)); v.appendChild(s);
+  var c = card(); c.appendChild(tiles([['AI 통화', n0(T.calls) + '건'], ['통화 시간', n0(T.call_sec / 60) + '분'], ['건당 평균', (T.calls ? Math.round(T.call_sec / T.calls) : 0) + '초'], ['예약폰', n0(T.calls_reserve) + '건', '예약·문의 전화'], ['투숙객폰', n0(T.calls_guest) + '건', '투숙 중 요청'], ['직원 콜백 필요', n0(T.calls_cb) + '건', '사람이 다시 연락'], ['AI 문자 채팅', n0(T.ai_chats) + '건', '한국인 QR 문자 상담']])); v.appendChild(c);
+  v.appendChild(chart(B, 'calls', '하루별 통화 수', '건')); v.appendChild(chart(B, 'call_sec', '하루별 통화 시간', '초')); v.appendChild(chart(B, 'ai_chats', '하루별 AI 문자 채팅', '건'));
+  var s = card('업체별 AI 통화', '업체를 누르면 세부 내용'); s.appendChild(table('callsShop', [shopCol, ['calls', '통화', function (r) { return n0(r.calls); }], ['min', '분', function (r) { return n0(r.min); }], ['avg', '평균(초)', function (r) { return n0(r.avg); }], ['calls_reserve', '예약폰', function (r) { return n0(r.calls_reserve); }], ['calls_guest', '투숙객폰', function (r) { return n0(r.calls_guest); }], ['calls_cb', '콜백필요', function (r) { return n0(r.calls_cb); }], ['ai_chats', '문자채팅', function (r) { return n0(r.ai_chats); }], ['call_cost', '추정비용', function (r) { return won(r.call_cost); }]], B.list, openShop)); v.appendChild(s);
   var rc = card('최근 통화 (최대 60건)', '통화 내용·전화번호는 보이지 않아요. 시각·업체·길이·결과만 보여요.');
   var rows = B.calls.slice(0, 60).map(function (x) { return { code: x.shop_code, name: (B.meta[x.shop_code] || {}).name || x.shop_code, t: x.started_at, sec: x.seconds, line: x.line, result: x.result, lang: x.lang, cost: x.cost_won, cb: x.needs_callback }; });
   rc.appendChild(table('recent', [['t', '시각', function (r) { return fmtT(r.t); }], ['name', '업체'], ['line', '전화', function (r) { return r.line === 'guest' ? '투숙객폰' : '예약폰'; }], ['sec', '길이', function (r) { return r.sec == null ? '진행중' : r.sec + '초'; }], ['result', '결과', function (r) { return r.result || '-'; }], ['lang', '언어', function (r) { return r.lang || '-'; }], ['cost', '추정비용', function (r) { return r.cost == null ? '-' : won(r.cost); }], ['cb', '콜백', function (r) { return r.cb ? '필요' : ''; }]], rows, openShop));
