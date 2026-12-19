@@ -258,7 +258,7 @@ function loadLogs() {
         '<td>' + (c.seconds != null ? Math.ceil(c.seconds / 60) + '분<br><span class="hint">' + won(c.cost_won) + '</span>' : '') + '</td></tr>';
     }).join('') + '</table>' : '<p class="hint">아직 통화가 없어요.</p>';
     document.querySelectorAll('[data-pay]').forEach(function (b) {
-      b.onclick = function () { b.disabled = true; api({ action: 'pay', bookingId: b.dataset.pay }).then(function (r) { alert(r.ok ? '예약 성사! 헤이콜 알림 ' + r.notified + '대' : '실패: ' + r.error); loadLogs(); }); };
+      b.onclick = function () { b.disabled = true; api({ action: 'pay', bookingId: b.dataset.pay }).then(function (r) { alert(r.ok ? '예약 성사! 헤이콜 알림 ' + r.notified + '대' : '결제 완료 처리를 못 했어요 · ' + why(r)); loadLogs(); }); };
     });
     document.querySelectorAll('[data-cancel]').forEach(function (b) {
       b.onclick = function () { b.disabled = true; cancelFlow(b.dataset.cancel, 0).then(function () { b.disabled = false; loadLogs(); }); };
@@ -268,9 +268,19 @@ function loadLogs() {
 
 // 취소 확인 창: 환불 예정액(PMS 정책)을 먼저 보여주고, 그 금액에 동의하면 취소. 그 사이 예정액이 바뀌면 새 금액으로 다시 묻기
 var PAYST = { paid: '결제 완료', unpaid: '결제 전', none: '결제 전' };
+// 서버·PMS가 돌려준 이유를 사장님이 읽을 수 있는 말로
+function why(r) {
+  var k = String((r && (r.result || r.error)) || '');
+  var M = { not_found: '예약 프로그램(PMS)에 이 예약이 없어요', not_cancelable: '이미 취소됐거나 만료된 예약이에요',
+    already_canceled: '이미 취소된 예약이에요', quote_required: '환불 예정액을 다시 불러와야 해요', quote_mismatch: '환불 예정액이 바뀌었어요',
+    review_expired: '입금 기한이 지나 PMS가 확정하지 않았어요', review_unknown: 'PMS에서 확정할 수 없는 상태예요(만료·취소 등)',
+    review_double: '이미 결제된 예약이에요', review_conflict: '그 사이 다른 예약이 방을 잡았어요', review_amount: '금액이 맞지 않아요',
+    pms_error: '예약 프로그램(PMS)과 연결이 안 돼요', not_hold: '결제 대기 상태가 아니에요' };
+  return M[k] || (k ? '오류: ' + k : '알 수 없는 오류');
+}
 function cancelFlow(id, tries) {
   return api({ action: 'cancel_quote', bookingId: id }).then(function (q) {
-    if (!q.ok) { alert('환불 예정액을 불러오지 못했어요 (' + (q.error || '') + (q.result ? ' · ' + q.result : '') + ')'); return; }
+    if (!q.ok) { alert('환불 예정액을 불러오지 못했어요 · ' + why(q)); return; }
     var msg;
     if (q.pms) {
       msg = (tries ? '⚠ 환불 예정액이 바뀌었어요.\n\n' : '') + '이 예약을 취소할까요?\n\n' +
@@ -286,7 +296,7 @@ function cancelFlow(id, tries) {
     return api(q.pms ? { action: 'cancel', bookingId: id, agree: q.amount } : { action: 'cancel', bookingId: id }).then(function (r) {
       if (r.ok) { alert(r.pms ? '취소했어요 · 환불 ' + won(r.pms.refund_amount || 0) + (r.pms.refund_status && r.pms.refund_status !== 'none' ? ' (' + ({ done: '완료', pending: '처리 중', failed: '실패 — 다시 시도 필요' }[r.pms.refund_status] || r.pms.refund_status) + ')' : '') : '취소했어요'); return; }
       if (r.result === 'quote_changed' && tries < 2) return cancelFlow(id, tries + 1);
-      alert('취소하지 못했어요 (' + (r.result || r.error || '') + ')');
+      alert('취소하지 못했어요 · ' + why(r));
     });
   });
 }
