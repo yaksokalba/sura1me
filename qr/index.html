@@ -169,46 +169,12 @@ function render(){
   app.appendChild(topBar());
   app.appendChild(h('div','bub', t('greet')));
   if(errMsg) app.appendChild(h('div','msg err', errMsg));
-  var vb = h('button','send', listening ? t('listening') : t('voice'));
-  vb.onclick = function(){
-    errMsg = '';
-    if(listening){ try{ rec.stop(); }catch(e){} return; }
-    status = null; sentId = ''; stopPoll();
-    listen(function(s){ vtext = s; var ta = document.getElementById('vt'); if(ta) ta.value = s; },
-      function(txt, unsup){ if(unsup) errMsg = t('nosr'); else if(txt) vtext = txt; render(); });
-    render();
-  };
-  app.appendChild(vb);
-  if(!status){
-    var ta = h('textarea'); ta.id = 'vt'; ta.rows = 3; ta.placeholder = t('ph'); ta.value = vtext; ta.style.marginTop = '12px'; ta.maxLength = 300;
-    ta.oninput = function(){ vtext = ta.value; sb.disabled = !vtext.trim() || sending; };
-    app.appendChild(ta);
-    var sb = h('button','ghost', t('send')); sb.style.marginTop = '8px'; sb.disabled = !vtext.trim() || sending;
-    sb.onclick = function(){
-      var txt = vtext.trim(); if(!txt || sending) return;
-      sending = true; errMsg = ''; sb.disabled = true;
-      api({action:'qr_voice', text:txt}).then(function(r){
-        sending = false;
-        if(r.s===200 && r.d.ok){ sentId = r.d.id; status = {acked:false, by:''}; vtext = ''; startPoll(); }
-        else errMsg = (r.s===403) ? t('bad') : t('net');
-        render();
-      });
-    };
-    app.appendChild(sb);
-  } else {
-    var st = h('div','status' + (status.acked ? ' ack' : ''));
-    st.style.marginTop = '12px';
-    var tt = h('div','t'); tt.appendChild(h('span','dot')); tt.appendChild(h('span', null, status.acked ? t('acked') : t('sent')));
-    st.appendChild(tt);
-    st.appendChild(h('div','s', status.acked ? t('ackedBy').replace('{n}', status.by || '') : t('sentSub')));
-    app.appendChild(st);
-    var again = h('button','ghost', t('another')); again.onclick = function(){ status = null; sentId = ''; stopPoll(); render(); };
-    app.appendChild(again);
-  }
   if(info.ai_on){
-    var ab = h('button','chatbtn', t('ai')); ab.style.marginTop = '14px';
+    var ab = h('button','send', t('aiStart')); ab.style.marginTop = '12px';
     ab.onclick = function(){ view = 'ai'; aiErr = ''; render(); };
     app.appendChild(ab);
+  } else {
+    app.appendChild(h('div','msg err', t('off')));
   }
 }
 function renderAi(){
