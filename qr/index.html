@@ -184,12 +184,12 @@ function render(){
   app.appendChild(h('div','bub', t('greet')));
   if(errMsg) app.appendChild(h('div','msg err', errMsg));
   if(info.ai_on){
-    var ab = h('button','send', t('aiStart')); ab.style.marginTop = '12px';
-    ab.onclick = function(){ view = 'ai'; aiErr = ''; aiMode = lang==='ko' ? 'text' : 'voice'; render(); };
+    var ab = h('button','send', '🎙 AI 음성 통화 · 외국인 전용\nVoice AI call · For foreigners only'); ab.style.cssText = 'margin-top:12px;height:auto;padding:12px;white-space:pre-line;line-height:1.4;font-size:16px';
+    ab.onclick = function(){ view = 'ai'; aiErr = ''; render(); };
     app.appendChild(ab);
-  } else {
-    app.appendChild(h('div','msg err', t('off')));
+    app.appendChild(h('div','hint', '비밀번호 필요 (숙소가 알려드립니다) / Password required (ask the accommodation)'));
   }
+  app.appendChild(chatBlock());
 }
 function renderAi(){
   app.textContent = '';
@@ -215,14 +215,14 @@ function renderAi(){
     if(aiPw && !aiErr && !aiBusy){ aiBusy = true; setTimeout(function(){ aiBusy = false; tryPw(); }, 0); }
     return;
   }
-  if(aiMode==='text') renderText(); else renderLive();
+  renderLive();
 }
 /* ---- 손님 AI 문자 채팅 (말은 손님 폰이 글자로 바꿈 → 요금은 글자 값만) ---- */
 function textSend(q){
   q = String(q||'').trim(); if(!q || tbusy) return;
-  tlog.push({me:true, text:q}); tbusy = true; tinput = ''; renderText();
+  tlog.push({me:true, text:q}); tbusy = true; tinput = ''; render();
   var hist = tlog.slice(0,-1).filter(function(m){ return !m.note; }).slice(-6).map(function(m){ return {r:m.me?'u':'a', t:m.text}; });
-  apiAi({pw:aiPw, q:q, h:hist}).then(function(r){
+  apiAi({q:q, h:hist}).then(function(r){
     tbusy = false;
     if(r.s===200 && r.d.ok){
       tlog.push({me:false, text:r.d.a});
@@ -236,23 +236,17 @@ function textSend(q){
     } else {
       tlog.push({me:false, note:true, text:t('aiFail')});
     }
-    renderText();
+    render();
   });
 }
-function renderText(){
-  if(view!=='ai' || !aiOk) return;
-  app.textContent = '';
-  var tp = h('div','ch-top'); var bk = h('button', null, t('back')); bk.onclick = function(){ try{ if(rec) rec.abort(); }catch(e){} view = 'main'; render(); };
-  tp.appendChild(bk); tp.appendChild(h('div','room', t('aiTitle'))); app.appendChild(tp);
-  var sw = h('button','ghost', tx('modeVoice'));
-  sw.onclick = function(){ try{ if(rec) rec.abort(); }catch(e){} aiMode = 'voice'; renderAi(); };
-  app.appendChild(sw);
-  app.appendChild(h('div','hint', tx('hint')));
+function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 채팅 (비밀번호 없음, 하루 한도 있음)
+  var wrap = h('div'); wrap.style.marginTop = '14px';
+  wrap.appendChild(h('div','hint', tx('hint')));
   var box = h('div'); box.id = 'cl';
   box.appendChild(h('div','cb st', tx('hello')));
   tlog.forEach(function(m){ box.appendChild(h('div','cb ' + (m.me ? 'me' : 'st'), m.text)); });
   if(tbusy) box.appendChild(h('div','cb st', t('thinking')));
-  app.appendChild(box);
+  wrap.appendChild(box);
   var row = h('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:12px;align-items:stretch';
   var inp = h('textarea'); inp.rows = 2; inp.maxLength = 300; inp.placeholder = t('aiPh'); inp.value = tinput;
   inp.style.flex = '1'; inp.oninput = function(){ tinput = inp.value; };
@@ -265,17 +259,17 @@ function renderText(){
     mic.onclick = function(){
       if(listening && rec){ try{ rec.stop(); }catch(e){} return; }
       errMsg = '';
-      listen(function(s){ inp.value = s; tinput = s; }, function(final){ if(final) tinput = final; if(errMsg){ tlog.push({me:false, note:true, text:errMsg}); errMsg = ''; } renderText(); });
-      mic.textContent = '⏹ '+tx('micStop'); 
+      listen(function(s){ inp.value = s; tinput = s; }, function(final){ if(final) tinput = final; if(errMsg){ tlog.push({me:false, note:true, text:errMsg}); errMsg = ''; } render(); });
+      mic.textContent = '⏹ '+tx('micStop');
     };
     col.appendChild(mic);
   }
   var go = h('button','send', t('aiSend')); go.style.cssText = 'height:auto;flex:1;font-size:15px'; go.disabled = tbusy;
   go.onclick = function(){ textSend(inp.value); };
-  col.appendChild(go); row.appendChild(col); app.appendChild(row);
-  app.appendChild(h('div','hint', hasSR ? tx('micTip') : tx('micTip')));
-  app.appendChild(h('div','hint', t('aiNote')));
-  window.scrollTo(0, document.body.scrollHeight);
+  col.appendChild(go); row.appendChild(col); wrap.appendChild(row);
+  wrap.appendChild(h('div','hint', tx('micTip')));
+  wrap.appendChild(h('div','hint', t('aiNote')));
+  return wrap;
 }
 /* ---- 손님 AI 실시간 음성 (직원 호출은 한국어 문자로 전달됨) ---- */
 var live = null, liveLog = [], liveMsg = '';
@@ -410,9 +404,6 @@ function renderLive(){
   app.textContent = '';
   var tp = h('div','ch-top'); var bk = h('button', null, t('back')); bk.onclick = function(){ if(live) liveStop(); view = 'main'; render(); };
   tp.appendChild(bk); tp.appendChild(h('div','room', t('aiTitle'))); app.appendChild(tp);
-  var sw = h('button','ghost', tx('modeText')); sw.style.marginTop = '8px';
-  sw.onclick = function(){ if(live) liveStop(); aiMode = 'text'; renderAi(); };
-  app.appendChild(sw);
   app.appendChild(h('div','hint', t('aiVoiceHint')));
   var box = h('div'); box.id = 'cl';
   liveLog.forEach(function(m){ box.appendChild(h('div','cb ' + (m.me ? 'me' : 'st'), m.text)); });
