@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>예약 결제</title>
+<style>
+  :root { --blue:#2563eb; --line:#e5e7eb; --muted:#6b7280; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:#f5f6f8; color:#111827; }
+  main { max-width:480px; margin:0 auto; padding:20px 16px 40px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:20px; margin-bottom:14px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .amt { font-size:28px; font-weight:700; margin:14px 0 4px; }
+  .btn { display:block; width:100%; border:0; border-radius:12px; padding:16px; font-size:17px; font-weight:600; margin-top:10px; cursor:pointer; }
+  .btn.primary { background:var(--blue); color:#fff; }
+  .btn.sub { background:#eef2ff; color:#1e3a8a; }
+  .btn:disabled { opacity:.5; }
+  .va { background:#f8fafc; border:1px dashed #94a3b8; border-radius:12px; padding:14px; margin-top:10px; font-size:16px; line-height:1.7; }
+  .va b { font-size:18px; }
+  .ok { color:#047857; font-weight:700; font-size:18px; }
+  .err { color:#b91c1c; }
+  .test { background:#fef3c7; color:#92400e; border-radius:10px; padding:8px 12px; font-size:13px; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="test" class="test" hidden>시험 결제 모드예요. 실제로 돈이 나가지 않아요.</div>
+  <div class="card">
+    <h1 id="shop">결제 정보를 불러오는 중…</h1>
+    <div class="muted" id="order"></div>
+    <div class="amt" id="amt"></div>
+    <div id="state" class="muted"></div>
+    <div id="va"></div>
+    <div id="btns" hidden>
+      <button class="btn primary" id="btnCard">카드로 결제하기</button>
+      <button class="btn sub" id="btnVa">가상계좌(무통장) 받기</button>
+    </div>
+  </div>
+  <p class="muted">결제는 숙소가 계약한 결제대행사(PG) 화면에서 안전하게 진행돼요. 이 페이지는 카드 번호를 받지 않아요.</p>
+</main>
+<script>
+'use strict';
+var API = 'https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/pg';
+var KEY = 'sb_publishable_UDWYubPvAHkeu8K8UysHjg__W1zz6v-';
+var q = new URLSearchParams(location.search);
+var P = q.get('p') || '', T = q.get('t') || '';
+var info = null;
+var $ = function (id) { return document.getElementById(id); };
+function won(n) { return (n || 0).toLocaleString('ko-KR') + '원'; }
+function api(b) {
+  b.p = P; b.t = T;
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + KEY }, body: JSON.stringify(b) })
+    .then(function (r) { return r.json(); });
+}
+function selfUrl(extra) { return location.origin + location.pathname + '?p=' + encodeURIComponent(P) + '&t=' + encodeURIComponent(T) + (extra || ''); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+var BANK = { '06': 'KB국민', '88': '신한', '20': '우리', '81': '하나', '11': 'NH농협', '03': 'IBK기업', '90': '카카오뱅크', '92': '토스뱅크', '89': '케이뱅크', '71': '우체국', '45': '새마을금고', '23': 'SC제일', '07': '수협', '32': '부산', '31': 'iM뱅크', '34': '광주', '39': '경남', '37': '전북', '35': '제주', '48': '신협', '02': 'KDB산업' };
+function showState(st, vbank, msg) {
+  $('btns').hidden = true; $('va').innerHTML = '';
+  if (st === 'paid') { $('state').innerHTML = '<span class="ok">결제가 완료됐어요.</span><br>예약 확정 문자를 곧 보내드려요.'; return; }
+  if (st === 'waiting_deposit' && vbank) {
+    var due = vbank.due ? new Date(vbank.due) : null;
+    $('state').textContent = '아래 계좌로 입금하면 자동으로 확인돼요.';
+    $('va').innerHTML = '<div class="va">은행: <b>' + esc(BANK[vbank.bank] || vbank.bank || '') + '</b><br>계좌번호: <b>' + esc(vbank.account || '') + '</b><br>예금주: ' + esc(vbank.holder || '') +
+      '<br>금액: <b>' + won(info ? info.amount : 0) + '</b>' + (due && !isNaN(due) ? '<br>입금 기한: ' + due.toLocaleString('ko-KR') : '') + '</div>';
+    return;
+  }
+  if (st === 'canceled') { $('state').innerHTML = '<span class="err">취소된 결제예요.</span> 숙소에 문의해 주세요.'; return; }
+  if (st === 'expired') { $('state').innerHTML = '<span class="err">결제 기한이 지났어요.</span> 숙소에 다시 문의해 주세요.'; return; }
+  if (st === 'review' || st === 'failed') { $('state').innerHTML = '<span class="err">결제를 확인하지 못했어요.</span> ' + esc(msg || '') + ' 숙소에 문의해 주세요.'; return; }
+  $('state').textContent = msg || '결제 방법을 골라 주세요.';
+  $('btns').hidden = false;
+}
+function load(cb) {
+  api({ action: 'info' }).then(function (j) {
+    if (!j.ok) { $('shop').textContent = '결제 링크를 열 수 없어요'; $('state').innerHTML = '<span class="err">링크가 올바르지 않거나 만료됐어요.</span>'; return; }
+    info = j;
+    $('shop').textContent = j.shop + ' 예약 결제';
+    $('order').textContent = j.order_name;
+    $('amt').textContent = won(j.amount);
+    $('test').hidden = j.mode !== 'test';
+    if (cb) cb(); else showState(j.status, j.vbank);
+  }).catch(function () { $('state').innerHTML = '<span class="err">연결이 안 돼요. 잠시 후 다시 열어 주세요.</span>'; });
+}
+function confirmPay(extra) {
+  $('state').textContent = '결제를 확인하는 중…';
+  api(Object.assign({ action: 'confirm' }, extra || {})).then(function (r) {
+    history.replaceState(null, '', selfUrl(''));
+    var why = { amount_mismatch: '결제 금액이 예약 금액과 달라요.', expired: '결제 기한이 지났어요.' }[r.reason] || '';
+    showState(r.status || (r.ok ? info.status : 'failed'), r.vbank, why);
+  }).catch(function () { $('state').innerHTML = '<span class="err">확인 중 연결이 끊겼어요.</span> 새로고침해 주세요.'; });
+}
+function loadScript(src) {
+  return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+}
+function pay(kind) {
+  if (!info) return;
+  $('btnCard').disabled = $('btnVa').disabled = true;
+  var done = function () { $('btnCard').disabled = $('btnVa').disabled = false; };
+  var c = info.client || {};
+  if (info.provider === 'toss') {
+    loadScript('https://js.tosspayments.com/v2/standard').then(function () {
+      var payment = TossPayments(c.client_key).payment({ customerKey: TossPayments.ANONYMOUS });
+      var req = { method: kind === 'vbank' ? 'VIRTUAL_ACCOUNT' : 'CARD', amount: { currency: 'KRW', value: info.amount }, orderId: P, orderName: info.order_name,
+        successUrl: selfUrl('&ret=toss'), failUrl: selfUrl('&ret=fail') };
+      if (kind === 'vbank') req.virtualAccount = { validHours: 3, cashReceipt: { type: '소득공제' } };
+      return payment.requestPayment(req);
+    }).catch(function (e) { done(); if (e && e.code !== 'USER_CANCEL') alert('결제창을 열지 못했어요. ' + (e && e.message ? e.message : '')); });
+  } else if (info.provider === 'portone_v2') {
+    loadScript('https://cdn.portone.io/v2/browser-sdk.js').then(function () {
+      var req = { storeId: c.store_id, channelKey: c.channel_key, paymentId: P, orderName: info.order_name, totalAmount: info.amount, currency: 'CURRENCY_KRW',
+        payMethod: kind === 'vbank' ? 'VIRTUAL_ACCOUNT' : 'CARD', redirectUrl: selfUrl('&ret=po2') };
+      if (kind === 'vbank') req.virtualAccount = { accountExpiry: { validHours: 3 } };
+      return PortOne.requestPayment(req);
+    }).then(function (res) {   // PC는 여기로 결과가 옴, 모바일은 redirectUrl 로 돌아옴
+      done();
+      if (!res) return;
+      if (res.code) { alert('결제가 완료되지 않았어요. ' + (res.message || '')); return; }
+      confirmPay({});
+    }).catch(function (e) { done(); alert('결제창을 열지 못했어요. ' + (e && e.message ? e.message : '')); });
+  } else if (info.provider === 'portone_v1') {
+    loadScript('https://cdn.iamport.kr/v1/iamport.js').then(function () {
+      IMP.init(c.imp_code);
+      IMP.request_pay({ pg: c.pg || undefined, pay_method: kind === 'vbank' ? 'vbank' : 'card', merchant_uid: P, name: info.order_name, amount: info.amount,
+        m_redirect_url: selfUrl('&ret=po1') }, function (rsp) {
+        done();
+        if (rsp.success || rsp.imp_uid) confirmPay({}); else if (rsp.error_msg) alert('결제가 완료되지 않았어요. ' + rsp.error_msg);
+      });
+    }).catch(function () { done(); alert('결제창을 열지 못했어요.'); });
+  }
+}
+$('btnCard').onclick = function () { pay('card'); };
+$('btnVa').onclick = function () { pay('vbank'); };
+
+// 결제창에서 돌아온 경우: 서버에서 PG에 다시 조회해 확인 (이 화면의 값은 믿지 않음)
+var ret = q.get('ret');
+if (ret === 'toss' && q.get('paymentKey')) load(function () { confirmPay({ paymentKey: q.get('paymentKey') }); });
+else if (ret === 'po2' || ret === 'po1') load(function () {
+  if (q.get('code') || q.get('imp_success') === 'false' || q.get('error_msg')) { showState('ready', null, '결제가 완료되지 않았어요. 다시 시도해 주세요.'); history.replaceState(null, '', selfUrl('')); }
+  else confirmPay({});
+});
+else if (ret === 'fail') load(function () { showState('ready', null, '결제가 취소됐거나 실패했어요. 다시 시도해 주세요.'); history.replaceState(null, '', selfUrl('')); });
+else load();
+</script>
+</body>
+</html>

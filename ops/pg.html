@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>헤이콜 운영 · 가게 PG 연결</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:#f5f6f8; color:#111827; }
+  header { background:#fff; border-bottom:1px solid #e5e7eb; padding:14px 16px; font-weight:700; }
+  main { max-width:560px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:13px; color:#374151; margin:12px 0 4px; }
+  input, select { width:100%; padding:11px; border:1px solid #d1d5db; border-radius:10px; font-size:15px; }
+  .btn { margin-top:14px; width:100%; padding:13px; border:0; border-radius:10px; background:#2563eb; color:#fff; font-size:16px; font-weight:600; }
+  .btn.gray { background:#e5e7eb; color:#111827; }
+  .hint { color:#6b7280; font-size:13px; line-height:1.6; }
+  .box { background:#f8fafc; border:1px dashed #94a3b8; border-radius:10px; padding:10px; font-size:13px; word-break:break-all; margin-top:8px; }
+  .hide { display:none; }
+  .msg { margin-top:10px; font-size:14px; }
+</style>
+</head>
+<body>
+<header>헤이콜 운영 · 가게 PG 연결</header>
+<main>
+  <div class="card">
+    <p class="hint">가게가 이미 계약한 PG(결제대행사)의 키를 넣어 헤이콜과 연결해요. 키는 서버에 암호화해서 저장되고, 저장한 뒤에는 앞뒤 몇 글자만 보여요.<br>
+      키를 메신저·메일로 주고받지 말고, 가게와 함께 이 화면에서 바로 입력하세요.</p>
+    <label>매장 코드</label><input id="code" placeholder="예: stayprimera1" autocomplete="off">
+    <label>그 매장의 헤이콜 관리자 비밀번호</label><input id="admin" type="password" autocomplete="off">
+    <button class="btn gray" id="btnLoad">현재 연결 보기</button>
+    <div class="msg" id="cur"></div>
+  </div>
+  <div class="card">
+    <label>PG 종류</label>
+    <select id="provider">
+      <option value="toss">토스페이먼츠 (직접 계약)</option>
+      <option value="portone_v2">포트원 V2 (KG이니시스·NHN KCP·나이스·다날·KICC·스마트로·토스 등)</option>
+      <option value="portone_v1">포트원 V1 · 구 아임포트</option>
+    </select>
+    <label>모드</label>
+    <select id="mode"><option value="test">시험 (실제 돈 안 나감)</option><option value="live">실서비스</option></select>
+    <div data-p="toss">
+      <label>클라이언트 키 (test_ck_… / live_ck_…)</label><input id="toss_ck" autocomplete="off">
+      <label>시크릿 키 (API 개별 연동 키 test_sk_… / live_sk_…)</label><input id="toss_sk" type="password" autocomplete="off">
+      <p class="hint">토스페이먼츠 상점관리자 → 개발자센터 → API 키에서 확인. 결제위젯 키(gck/gsk)가 아니라 <b>API 개별 연동 키</b>를 넣어 주세요.</p>
+    </div>
+    <div data-p="portone_v2" class="hide">
+      <label>Store ID</label><input id="po2_store" autocomplete="off">
+      <label>채널 키 (가게가 쓰는 PG 채널)</label><input id="po2_channel" autocomplete="off">
+      <label>V2 API Secret</label><input id="po2_secret" type="password" autocomplete="off">
+      <label>웹훅 시크릿 (선택, whsec_…)</label><input id="po2_whs" type="password" autocomplete="off">
+      <p class="hint">포트원 관리자콘솔 → 결제 연동 → 연동 정보에서 확인.</p>
+    </div>
+    <div data-p="portone_v1" class="hide">
+      <label>가맹점 식별코드 (imp…)</label><input id="po1_imp" autocomplete="off">
+      <label>PG 구분값 (예: html5_inicis, kcp, nice_v2 — 비우면 기본 PG)</label><input id="po1_pg" autocomplete="off">
+      <label>REST API Key</label><input id="po1_key" autocomplete="off">
+      <label>REST API Secret</label><input id="po1_secret" type="password" autocomplete="off">
+    </div>
+    <p class="hint">이미 저장된 비밀키를 그대로 두려면 비밀키 칸을 비워 두세요.</p>
+    <button class="btn" id="btnSave">저장</button>
+    <div class="msg" id="msg"></div>
+    <div id="hookBox" class="hide">
+      <p class="hint"><b>마지막 단계 · PG 관리자 화면에 아래 웹훅 주소를 등록하세요.</b><br>
+        토스: 개발자센터 → 웹훅 → 'PAYMENT_STATUS_CHANGED'·'DEPOSIT_CALLBACK' / 포트원: 결제 연동 → 웹훅 / 아임포트: 웹훅 설정(Notification URL)<br>
+        ⚠ 가상계좌 입금 알림 주소를 하나만 등록할 수 있는 PG는, 가게 홈페이지가 이미 쓰고 있지 않은지 먼저 확인하세요.</p>
+      <div class="box" id="hook"></div>
+    </div>
+  </div>
+</main>
+<script>
+'use strict';
+var API = 'https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/pg';
+var KEY = 'sb_publishable_UDWYubPvAHkeu8K8UysHjg__W1zz6v-';
+var $ = function (id) { return document.getElementById(id); };
+var ERR = { admin: '매장 코드나 관리자 비밀번호가 틀려요.', locked: '비밀번호를 여러 번 틀려 15분간 잠겼어요.', provider: 'PG 종류를 골라 주세요.',
+  secret_required: '비밀키를 넣어 주세요.', client_key_required: '클라이언트 키를 넣어 주세요.', store_channel_required: 'Store ID와 채널 키를 넣어 주세요.',
+  imp_required: '가맹점 식별코드와 REST API Key를 넣어 주세요.', mode_key_mismatch: '모드와 키 종류가 맞지 않아요 (시험 모드엔 test_ 키, 실서비스엔 live_ 키).' };
+function api(b) {
+  b.code = $('code').value.trim().toLowerCase(); b.admin = $('admin').value;
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + KEY }, body: JSON.stringify(b) }).then(function (r) { return r.json(); });
+}
+function showProvider() { document.querySelectorAll('[data-p]').forEach(function (d) { d.classList.toggle('hide', d.dataset.p !== $('provider').value); }); }
+$('provider').onchange = showProvider;
+function showHook(h) { $('hook').textContent = h; $('hookBox').classList.remove('hide'); }
+var NAME = { toss: '토스페이먼츠', portone_v2: '포트원 V2', portone_v1: '포트원 V1' };
+$('btnLoad').onclick = function () {
+  $('cur').textContent = '불러오는 중…';
+  api({ action: 'get' }).then(function (j) {
+    if (!j.ok) { $('cur').textContent = ERR[j.error] || ('오류: ' + j.error); return; }
+    showHook(j.hook);
+    if (!j.set) { $('cur').textContent = '아직 PG가 연결되지 않았어요.'; return; }
+    $('cur').innerHTML = '현재: <b>' + NAME[j.provider] + '</b> · ' + (j.mode === 'live' ? '실서비스' : '시험') + (j.active ? '' : ' · <b>꺼짐</b>') + '<br>비밀키 ' + j.secret + (j.webhook_secret ? ' · 웹훅 시크릿 설정됨' : '');
+    $('provider').value = j.provider; $('mode').value = j.mode; showProvider();
+    if (j.provider === 'toss') $('toss_ck').value = j.client_key || '';
+    if (j.provider === 'portone_v2') { $('po2_store').value = j.extra.store_id || ''; $('po2_channel').value = j.extra.channel_key || ''; }
+    if (j.provider === 'portone_v1') { $('po1_imp').value = j.extra.imp_code || ''; $('po1_pg').value = j.extra.pg || ''; $('po1_key').value = j.client_key || ''; }
+  });
+};
+$('btnSave').onclick = function () {
+  var p = $('provider').value, b = { action: 'set', provider: p, mode: $('mode').value };
+  if (p === 'toss') { b.client_key = $('toss_ck').value.trim(); b.secret = $('toss_sk').value.trim(); }
+  if (p === 'portone_v2') { b.store_id = $('po2_store').value.trim(); b.channel_key = $('po2_channel').value.trim(); b.secret = $('po2_secret').value.trim(); b.webhook_secret = $('po2_whs').value.trim(); }
+  if (p === 'portone_v1') { b.imp_code = $('po1_imp').value.trim(); b.pg = $('po1_pg').value.trim(); b.client_key = $('po1_key').value.trim(); b.secret = $('po1_secret').value.trim(); }
+  if (b.mode === 'live' && !confirm('실서비스 모드로 저장하면 손님 결제가 실제로 청구돼요. 저장할까요?')) return;
+  $('msg').textContent = '저장 중…';
+  api(b).then(function (j) {
+    ['toss_sk', 'po2_secret', 'po2_whs', 'po1_secret'].forEach(function (id) { $(id).value = ''; });
+    if (!j.ok) { $('msg').textContent = ERR[j.error] || ('오류: ' + j.error); return; }
+    $('msg').textContent = '저장했어요. 이 매장의 결제 안내는 이제 PG 결제 링크로 나가요.'; showHook(j.hook);
+  }).catch(function () { $('msg').textContent = '연결이 안 돼요.'; });
+};
+</script>
+</body>
+</html>
