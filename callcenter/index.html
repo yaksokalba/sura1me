@@ -214,7 +214,8 @@ function loadLogs() {
     if (!j.ok) return;
     $('costSum').textContent = '· 총 ' + Math.round(j.totalSeconds / 60) + '분, 추정 원가 ' + won(j.totalCost) + ' (분당 ' + j.wonPerMin + '원 가정)';
     $('bookings').innerHTML = j.bookings.length ? '<table>' + j.bookings.map(function (b) {
-      var btn = b.status === 'hold' ? '<br><button class="mini" data-pay="' + b.id + '">결제 완료</button> <button class="mini" data-cancel="' + b.id + '">취소</button>' : '';
+      var btn = b.status === 'hold' ? '<br><button class="mini" data-pay="' + b.id + '">결제 완료</button> <button class="mini" data-cancel="' + b.id + '">취소</button>'
+        : b.status === 'paid' ? '<br><button class="mini" data-cancel="' + b.id + '">취소</button>' : '';
       return '<tr><td>' + esc(b.cc_rooms ? b.cc_rooms.name : '') + '<br><span class="hint">' + b.checkin + ' · ' + b.nights + '박 · ' + b.guests + '명</span></td>' +
         '<td>' + esc(b.guest_name || '') + '<br><span class="hint">' + (b.total ? won(b.total) : '가격 미등록') + '</span></td>' +
         '<td><span class="pill ' + b.status + '">' + ST[b.status] + '</span>' + (b.payment_sent && b.status === 'hold' ? '<br><span class="hint">결제 안내함</span>' : '') + btn + '</td></tr>';
@@ -229,7 +230,32 @@ function loadLogs() {
       b.onclick = function () { b.disabled = true; api({ action: 'pay', bookingId: b.dataset.pay }).then(function (r) { alert(r.ok ? '예약 성사! 헤이콜 알림 ' + r.notified + '대' : '실패: ' + r.error); loadLogs(); }); };
     });
     document.querySelectorAll('[data-cancel]').forEach(function (b) {
-      b.onclick = function () { if (!confirm('이 가예약을 취소할까요?')) return; api({ action: 'cancel', bookingId: b.dataset.cancel }).then(loadLogs); };
+      b.onclick = function () { b.disabled = true; cancelFlow(b.dataset.cancel, 0).then(function () { b.disabled = false; loadLogs(); }); };
+    });
+  });
+}
+
+// 취소 확인 창: 환불 예정액(PMS 정책)을 먼저 보여주고, 그 금액에 동의하면 취소. 그 사이 예정액이 바뀌면 새 금액으로 다시 묻기
+var PAYST = { paid: '결제 완료', unpaid: '결제 전', none: '결제 전' };
+function cancelFlow(id, tries) {
+  return api({ action: 'cancel_quote', bookingId: id }).then(function (q) {
+    if (!q.ok) { alert('환불 예정액을 불러오지 못했어요 (' + (q.error || '') + (q.result ? ' · ' + q.result : '') + ')'); return; }
+    var msg;
+    if (q.pms) {
+      msg = (tries ? '⚠ 환불 예정액이 바뀌었어요.\n\n' : '') + '이 예약을 취소할까요?\n\n' +
+        '결제 금액: ' + won(q.total || 0) + ' (' + (PAYST[q.pay_status] || q.pay_status || '') + ')\n' +
+        '입실까지: ' + (q.days_before >= 0 ? q.days_before + '일' : '지남') + '\n' +
+        '환불 예정액: ' + won(q.amount || 0) + ' (' + (q.pct || 0) + '%)\n\n' +
+        '확인을 누르면 이 금액으로 취소하고 환불을 진행해요. (' + (q.valid_min || 10) + '분 안에 눌러 주세요)';
+    } else {
+      msg = q.status === 'paid' ? '확정된 예약을 취소할까요?\n\n결제 금액: ' + won(q.total || 0) + '\n환불은 자동으로 되지 않아요. 손님께 직접 환불해 주세요.'
+        : '결제 전 가예약을 취소할까요? (환불할 금액 없음)';
+    }
+    if (!confirm(msg)) return;
+    return api(q.pms ? { action: 'cancel', bookingId: id, agree: q.amount } : { action: 'cancel', bookingId: id }).then(function (r) {
+      if (r.ok) { alert(r.pms ? '취소했어요 · 환불 ' + won(r.pms.refund_amount || 0) + (r.pms.refund_status && r.pms.refund_status !== 'none' ? ' (' + ({ done: '완료', pending: '처리 중', failed: '실패 — 다시 시도 필요' }[r.pms.refund_status] || r.pms.refund_status) + ')' : '') : '취소했어요'); return; }
+      if (r.result === 'quote_changed' && tries < 2) return cancelFlow(id, tries + 1);
+      alert('취소하지 못했어요 (' + (r.result || r.error || '') + ')');
     });
   });
 }
