@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>헤이콜 운영 · 업체별 사용량 통계</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:#f5f6f8; color:#111827; }
+  header { background:#fff; border-bottom:1px solid #e5e7eb; padding:14px 16px; font-weight:700; display:flex; justify-content:space-between; align-items:center; }
+  main { max-width:1100px; margin:0 auto; padding:14px; }
+  .card { background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:13px; color:#374151; margin:10px 0 4px; }
+  input, select { width:100%; padding:11px; border:1px solid #d1d5db; border-radius:10px; font-size:15px; background:#fff; }
+  .btn { margin-top:12px; padding:12px 18px; border:0; border-radius:10px; background:#2563eb; color:#fff; font-size:15px; font-weight:600; }
+  .btn.gray { background:#e5e7eb; color:#111827; }
+  .hint { color:#6b7280; font-size:12.5px; line-height:1.6; }
+  .hide { display:none; }
+  .msg { margin-top:10px; font-size:14px; color:#b91c1c; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .bar select { width:auto; padding:8px 10px; }
+  .bar label.chk { display:flex; align-items:center; gap:6px; margin:0; font-size:13px; }
+  .bar label.chk input { width:auto; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .tile { background:#f8fafc; border:1px solid #e5e7eb; border-radius:12px; padding:12px; }
+  .tile b { display:block; font-size:21px; margin-top:4px; }
+  .tile span { font-size:12px; color:#6b7280; }
+  .tile small { display:block; font-size:11px; color:#9ca3af; margin-top:2px; }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:13px; white-space:nowrap; }
+  th, td { padding:8px 10px; border-bottom:1px solid #eef0f3; text-align:right; }
+  th:first-child, td:first-child { text-align:left; position:sticky; left:0; background:#fff; }
+  th { font-size:12px; color:#6b7280; font-weight:600; cursor:pointer; user-select:none; }
+  tr.test td { color:#9ca3af; }
+  .chart { display:flex; align-items:flex-end; gap:2px; height:110px; margin-top:8px; }
+  .chart div { flex:1; background:#93c5fd; border-radius:3px 3px 0 0; min-height:1px; position:relative; }
+  .chart div:hover { background:#2563eb; }
+  .axis { display:flex; justify-content:space-between; font-size:11px; color:#9ca3af; margin-top:4px; }
+  h3 { margin:0 0 6px; font-size:15px; }
+</style>
+</head>
+<body>
+<header><span>헤이콜 운영 · 업체별 사용량 통계</span><button class="btn gray hide" id="btnOut" style="margin:0;padding:8px 12px" onclick="logout()">나가기</button></header>
+<main>
+  <div class="card" id="login">
+    <label>운영자 매장 코드</label><input id="code" autocomplete="username" placeholder="예: stayprimera1">
+    <label>관리자 비밀번호</label><input id="pw" type="password" autocomplete="current-password">
+    <button class="btn" onclick="load()">통계 보기</button>
+    <div class="msg" id="msg"></div>
+    <p class="hint">운영자로 등록된 매장의 관리자 비밀번호로만 열려요. 비밀번호는 이 화면을 닫으면 사라지고 어디에도 저장되지 않아요.</p>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="card">
+      <div class="bar">
+        <select id="days" onchange="load()"><option value="7">최근 7일</option><option value="30" selected>최근 30일</option><option value="90">최근 90일</option></select>
+        <label class="chk"><input type="checkbox" id="hideTest" checked onchange="render()">시험 매장 숨기기</label>
+        <button class="btn gray" style="margin:0;padding:8px 12px" onclick="load()">새로고침</button>
+        <span class="hint" id="stamp"></span>
+      </div>
+      <div class="tiles" id="tiles"></div>
+    </div>
+    <div class="card"><h3>하루별 AI 통화 수</h3><div class="chart" id="chart"></div><div class="axis" id="axis"></div></div>
+    <div class="card">
+      <h3>업체별 사용량 <span class="hint">(제목을 누르면 정렬)</span></h3>
+      <div class="scroll"><table id="tbl"></table></div>
+    </div>
+    <div class="card hint" id="notes"></div>
+  </div>
+</main>
+<script>
+'use strict';
+var API = 'https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/ops';
+var KEY = 'sb_publishable_UDWYubPvAHkeu8K8UysHjg__W1zz6v-';
+var $ = function (id) { return document.getElementById(id); };
+var CRED = null, DATA = null, SORT = { k: 'calls', d: -1 };
+var TEST_RE = /^(testhotel|sura1me|demo|test)/i;
+var n0 = function (x) { return Math.round(x).toLocaleString('ko-KR'); };
+var won = function (x) { return n0(x) + '원'; };
+function load() {
+  if (!CRED) CRED = { code: $('code').value.trim().toLowerCase(), pw: $('pw').value };
+  $('msg').textContent = '';
+  fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + KEY },
+    body: JSON.stringify({ action: 'stats', code: CRED.code, pw: CRED.pw, days: parseInt($('days').value, 10) }) })
+    .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+    .then(function (x) {
+      if (!x.j.ok) { CRED = null; $('msg').textContent = x.j.error === 'locked' ? '비밀번호를 여러 번 틀려 15분간 잠겼어요.' : '매장 코드나 비밀번호가 틀리거나, 운영자로 등록되지 않은 매장이에요.'; $('login').classList.remove('hide'); $('app').classList.add('hide'); return; }
+      DATA = x.j; $('pw').value = ''; $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide'); render();
+    }).catch(function () { CRED = null; $('msg').textContent = '서버에 연결하지 못했어요.'; });
+}
+function logout() { CRED = null; DATA = null; $('app').classList.add('hide'); $('btnOut').classList.add('hide'); $('login').classList.remove('hide'); }
+function sum(o, k, v) { o[k] = (o[k] || 0) + (v || 0); }
+function render() {
+  if (!DATA) return;
+  var hide = $('hideTest').checked, days = DATA.days, meta = {};
+  DATA.shops.forEach(function (s) { meta[s.code] = s; });
+  var per = {}, daily = {};
+  DATA.rows.forEach(function (r) {
+    if (hide && TEST_RE.test(r.shop_code)) return;
+    var p = per[r.shop_code] = per[r.shop_code] || { code: r.shop_code, active: 0 };
+    ['calls', 'call_sec', 'call_cost', 'calls_reserve', 'calls_guest', 'calls_cb', 'msgs_req', 'msgs_info', 'sms_sent', 'sms_failed', 'bookings', 'bookings_paid', 'bookings_canceled', 'pg_paid', 'pg_amount', 'tr_rows']
+      .forEach(function (k) { sum(p, k, r[k]); });
+    if (r.calls || r.msgs_req || r.msgs_info || r.bookings) p.active++;
+    sum(daily, r.day, r.calls);
+  });
+  var list = Object.keys(per).map(function (c) { var p = per[c], m = meta[c] || {}; p.name = m.name || c; p.devices = m.devices || 0; p.last = m.last_day || ''; p.mcost = days ? p.call_cost / days * 30 : 0; return p; });
+  var T = {}; list.forEach(function (p) { Object.keys(p).forEach(function (k) { if (typeof p[k] === 'number') sum(T, k, p[k]); }); });
+  var shopsN = list.length, perShopMonth = shopsN ? T.call_cost / days * 30 / shopsN : 0;
+  var tiles = [
+    ['사용 업체', shopsN + '곳', '기간 중 활동한 업체'],
+    ['AI 통화', n0(T.calls || 0) + '건', '예약폰 ' + n0(T.calls_reserve || 0) + ' · 투숙객폰 ' + n0(T.calls_guest || 0)],
+    ['통화 시간', n0((T.call_sec || 0) / 60) + '분', '건당 평균 ' + ((T.calls ? T.call_sec / T.calls : 0)).toFixed(0) + '초'],
+    ['AI 통화 추정 비용', won(T.call_cost || 0), '분당 ' + DATA.win_per_min + '원 추정 · 실제 청구서로 보정'],
+    ['월 환산 추정(전체)', won((T.call_cost || 0) / days * 30), '기간 평균 × 30일'],
+    ['업체 1곳 월 추정', won(perShopMonth), '1만 곳이면 ' + won(perShopMonth * 10000)],
+    ['직원 호출(음성 메시지)', n0(T.msgs_req || 0) + '건', '안내·알림 ' + n0(T.msgs_info || 0) + '건'],
+    ['문자 발송', n0(T.sms_sent || 0) + '건', '실패 ' + n0(T.sms_failed || 0) + '건'],
+    ['예약', n0(T.bookings || 0) + '건', '결제완료 ' + n0(T.bookings_paid || 0) + ' · 취소 ' + n0(T.bookings_canceled || 0)],
+    ['PG 결제', n0(T.pg_paid || 0) + '건', won(T.pg_amount || 0)],
+    ['서버 번역(저장분)', n0(T.tr_rows || 0) + '건', 'Gemini 번역 사용 추정']
+  ];
+  $('tiles').innerHTML = '';
+  tiles.forEach(function (t) { var d = document.createElement('div'); d.className = 'tile'; var a = document.createElement('span'); a.textContent = t[0]; var b = document.createElement('b'); b.textContent = t[1]; var c = document.createElement('small'); c.textContent = t[2]; d.appendChild(a); d.appendChild(b); d.appendChild(c); $('tiles').appendChild(d); });
+  $('stamp').textContent = DATA.since + ' ~ 오늘 · 시험 매장 ' + (hide ? '제외' : '포함');
+
+  var ch = $('chart'); ch.innerHTML = ''; var ax = $('axis'); ax.innerHTML = '';
+  var keys = []; for (var i = days - 1; i >= 0; i--) keys.push(new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10));
+  var mx = Math.max.apply(null, keys.map(function (k) { return daily[k] || 0; }).concat([1]));
+  keys.forEach(function (k) { var d = document.createElement('div'); var v = daily[k] || 0; d.style.height = Math.max(1, v / mx * 100) + '%'; d.title = k + ' · ' + v + '건'; ch.appendChild(d); });
+  ax.innerHTML = '<span>' + keys[0].slice(5) + '</span><span>최대 ' + mx + '건/일</span><span>' + keys[keys.length - 1].slice(5) + '</span>';
+
+  var cols = [['name', '업체'], ['calls', 'AI 통화'], ['min', '통화(분)'], ['call_cost', '추정 비용'], ['mcost', '월 환산'], ['msgs_req', '직원 호출'], ['msgs_info', '안내'], ['sms_sent', '문자'], ['bookings', '예약'], ['bookings_paid', '결제완료'], ['pg_paid', 'PG결제'], ['active', '활동일'], ['devices', '폰 수'], ['last', '마지막 활동']];
+  list.forEach(function (p) { p.min = p.call_sec / 60; });
+  list.sort(function (a, b) { var x = a[SORT.k], y = b[SORT.k]; return (x > y ? 1 : x < y ? -1 : 0) * SORT.d; });
+  var h = '<tr>' + cols.map(function (c) { return '<th data-k="' + c[0] + '">' + c[1] + (SORT.k === c[0] ? (SORT.d < 0 ? ' ▼' : ' ▲') : '') + '</th>'; }).join('') + '</tr>';
+  var tb = $('tbl'); tb.innerHTML = h;
+  list.forEach(function (p) {
+    var tr = document.createElement('tr'); if (TEST_RE.test(p.code)) tr.className = 'test';
+    var vals = [p.name + ' (' + p.code + ')', n0(p.calls), n0(p.min), won(p.call_cost), won(p.mcost), n0(p.msgs_req), n0(p.msgs_info), n0(p.sms_sent) + (p.sms_failed ? ' (실패 ' + p.sms_failed + ')' : ''), n0(p.bookings), n0(p.bookings_paid), n0(p.pg_paid), n0(p.active) + '/' + days, n0(p.devices), p.last ? p.last.slice(5) : '-'];
+    vals.forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+  Array.prototype.forEach.call(tb.querySelectorAll('th'), function (th) { th.onclick = function () { var k = th.getAttribute('data-k'); SORT = { k: k, d: SORT.k === k ? -SORT.d : -1 }; render(); }; });
+  $('notes').innerHTML = '<b>읽는 법</b><br>• AI 통화 비용은 통화 초 × 분당 ' + DATA.win_per_min + '원으로 추정한 값이에요. 실제 청구서가 나오면 단가를 고쳐야 해요.<br>' +
+    '• 직원 호출은 카운터·QR에서 직원 폰으로 간 호출 수이고, "안내"는 시스템이 보낸 알림이에요. 사장님이 직접 쓴 정도는 직원 호출·예약·활동일로 보세요.<br>' +
+    '• 통계는 열 때마다 일별로 저장돼요. 이 기능을 켠 날 이전의 기록은 서버에 남아 있던 만큼만 집계돼요.<br>' +
+    '• 아직 세지 못하는 것: 카운터 로그인 횟수, Gemini 번역 호출 수(저장된 번역 건수만 표시), 전화 중계 서버의 실제 통화(배포 전), 문자 회선비.';
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !$('login').classList.contains('hide')) load(); });
+</script>
+</body>
+</html>
