@@ -12,7 +12,7 @@ button{padding:10px 14px;border:0;border-radius:8px;background:#2f5bea;color:#ff
 pre{white-space:pre-wrap;font-size:12px;background:#f8f9fb;padding:8px;border-radius:6px;margin:6px 0 0;max-height:220px;overflow:auto}
 textarea{width:100%;height:160px;font-size:12px}
 </style></head><body><main>
-<h1>자동 시험 — 자비스 검수안 ①②③④</h1>
+<h1>자동 시험 — 자비스 검수안 ①②③④⑤</h1>
 <p>시작하면 <b>테스트 호텔 데이터를 초기화</b>하고(가상 데이터만), 시험 시계를 오늘 14:00으로 맞춘 뒤 실제 서버(mini-pms)에 요청을 보내 검사합니다. 끝나면 시계를 실제 시각으로 되돌립니다.</p>
 <button id="run">시험 시작</button> <span id="sum"></span>
 <div id="out"></div>
@@ -122,6 +122,21 @@ async function run(){
   show('④-2','입금 확정은 미니 PMS가 확정해야만: 만료된 낮 선점(17:00)에 21:01 입금 → 확정 안 함(검토) / 21:01 접수 건은 방이 비어 있으면 확정 / 같은 예약 두 번째 입금 → 확정 유지·검토',
     c1.pms.result==='review_expired'&&c1.cc_status==='hold'&&s14.booking.status==='expired'&&c3.pms.ok&&c3.cc_status==='paid'&&s21.booking.status==='confirmed'&&c3b.pms.result==='review_double'&&c3b.cc_status==='paid',
     {expired_day_hold_pay:c1,night_request_pay:c3,second_payment:c3b,pms_status:{day:s14.booking.status,night:s21.booking.status}});
+
+  // ⑤ 콜센터(cc-api)에서 취소 → 미니 PMS가 환불 예정액·재고 해제·모의 환불 처리
+  await call({action:'clock',kst:today+'T14:00'});
+  var d5=addDays(today,25),av5=await cc({step:'avail',checkin:d5,nights:1,guests:2});
+  var p5=av5.result.available[0];
+  var h5=(await cc({step:'hold',room_id:p5.room_id,checkin:d5,nights:1,guests:2,guest_name:'취소손님'})).result;
+  await cc({step:'pay',booking_id:h5.booking_id,event_id:'cc5-'+Date.now(),amount:h5.total});
+  var wrong=await cc({step:'cancel',booking_id:h5.booking_id,agree:1});
+  var ok5=await cc({step:'cancel',booking_id:h5.booking_id});
+  var again=await cc({step:'cancel',booking_id:h5.booking_id});
+  var s5=await call({action:'status',no:h5.pms_no});
+  var free5=(await call({action:'avail',checkin:d5,checkout:addDays(d5,1),guests:2})).rooms.find(function(r){return r.name===p5.name}).free;
+  show('⑤','콜센터 취소: 예정액과 다른 동의 금액이면 취소 안 함 / 예정액(25일 전 100%)으로 취소 → 콜센터 직접 취소 표시·PMS 재고 해제·모의 환불 완료 / 두 번째 취소는 처리 안 함',
+    wrong.pms.result==='quote_changed'&&wrong.cc_status==='paid'&&ok5.pms.ok&&ok5.pms.refund_amount===h5.total&&ok5.pms.refund_status==='done'&&ok5.cc_status==='canceled'&&ok5.canceled_by==='staff'&&s5.booking.status==='canceled'&&s5.booking.refund_status==='done'&&free5&&again.pms.ok===false,
+    {wrong_agree:wrong,cancel:ok5,cancel_again:again,pms_booking:s5.booking,room_free_again:free5});
 
   await call({action:'refund_fail',n:0});await call({action:'clock',reset:true});
   var pass=results.filter(function(r){return r.ok}).length;
