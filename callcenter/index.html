@@ -423,6 +423,7 @@ function startCall() {
   $('btnCall').disabled = true; setStatus('연결 중...'); $('log').innerHTML = '';
   var s = { line: line, closed: false, sources: [], playAt: 0, lastAi: null, lastMe: null, lang: '' };
   session = s;
+  try { s.outCtx = new AudioContext({ sampleRate: 24000 }); s.outCtx.resume(); } catch (e) {}   // 눌렀을 때 바로 만들어야 폰 브라우저가 소리를 막지 않음
   api({ action: 'start', line: line }).then(function (cfg) {
     if (!cfg.ok) throw new Error(cfg.error === 'token' ? 'AI 토큰 발급 실패: ' + (cfg.detail || '') : cfg.error === 'no_key' ? 'Gemini 키가 서버에 없어요' : cfg.error === 'too_many' ? '시간당 통화 한도를 넘었어요' : '시작 실패: ' + cfg.error);
     s.cfg = cfg;
@@ -430,7 +431,8 @@ function startCall() {
   }).then(function (stream) {
     s.stream = stream;
     s.inCtx = new AudioContext({ sampleRate: 16000 });
-    s.outCtx = new AudioContext({ sampleRate: 24000 });
+    if (!s.outCtx) s.outCtx = new AudioContext({ sampleRate: 24000 });
+    if (s.outCtx.state !== 'running') s.outCtx.resume();
     return s.inCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
   }).then(function () {
     var cfg = s.cfg;
@@ -481,6 +483,8 @@ function startMic(s) {
 }
 
 function playChunk(s, b64) {
+  if (s.outCtx.state !== 'running') { try { s.outCtx.resume(); } catch (e) {} }
+  if (!s.beeped) { s.beeped = true; try { var o = s.outCtx.createOscillator(), g = s.outCtx.createGain(); g.gain.value = 0.0001; o.connect(g); g.connect(s.outCtx.destination); o.start(); o.stop(s.outCtx.currentTime + 0.05); } catch (e) {} }
   var i16 = int16FromB64(b64), f = new Float32Array(i16.length);
   for (var i = 0; i < i16.length; i++) f[i] = i16[i] / 0x8000;
   var ab = s.outCtx.createBuffer(1, f.length, 24000); ab.copyToChannel(f, 0);
