@@ -926,14 +926,15 @@ function ccDraw(){
   rb.onclick = function(){ recView = true; recList = null; recLoad(); ccDraw(); };
   p.appendChild(vb); p.appendChild(vs); p.appendChild(ab); p.appendChild(rb);
 
-  var gm = ccMsgs.filter(function(m){ return String(m.text).indexOf('[투숙객 음성]') === 0; }).slice(0, 8);
+  var GT = ['[투숙객 요청]', '[투숙객 AI]', '[투숙객 음성]'];   // 손님이 QR 버튼·AI로 보낸 글 (예전 음성 글 포함)
+  var gm = ccMsgs.filter(function(m){ var t = String(m.text); return GT.some(function(g){ return t.indexOf(g) === 0; }); }).slice(0, 5);
   if(gm.length){
     p.appendChild(el('div','sep'));
     p.appendChild(el('label', null, '투숙객이 보낸 말 (최근)'));
     gm.forEach(function(m){
       var d = new Date(m.created_at);
       var box = el('div'); box.style.cssText = 'border:2px solid #2c2c32;border-radius:12px;padding:8px 12px;margin:6px 0;background:#1c1c21;font-size:15px;line-height:1.4;word-break:break-all';
-      box.appendChild(el('div', null, hhmm(d.getTime()) + ' · ' + String(m.text).replace('[투숙객 음성] ', '') + (m.acked_by ? '  ✔ ' + m.acked_by : '')));
+      box.appendChild(el('div', null, hhmm(d.getTime()) + ' · ' + String(m.text).replace(/^\[투숙객 (요청|AI|음성)\] ?/, function(x, k){ return k === 'AI' ? '🤖 ' : k === '음성' ? '🎙 ' : ''; }) + (m.acked_by ? '  ✔ ' + m.acked_by : '')));
       p.appendChild(box);
     });
   }
