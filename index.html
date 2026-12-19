@@ -700,15 +700,15 @@ function fetchConfig(){
 
 /* ===== 콜센터 (투숙객 응대): 접속한 직원 · 음성 보내기 · AI 통역 — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
-var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, LGN = { vi:'베트남어', en:'영어', zh:'중국어', ja:'일본어', th:'태국어', mn:'몽골어' }, ccPick = '';
+var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, ccSeen = {}, LGN = { vi:'베트남어', en:'영어', zh:'중국어', ja:'일본어', th:'태국어', mn:'몽골어' }, ccPick = '';
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
-var CC_EDIT = { cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
+var CC_EDIT = { kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
 function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
 function ccReady(){ return !!(ccPw || ccDevTok()); }
 function ccPostRaw(body){
   body.code = code; var d = ccDevTok(); if(d) body.dev = d; if(ccPw) body.admin = ccPw;
-  return fetch(SUPABASE_URL + '/functions/v1/cc-api', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
+  return fetch(SUPABASE_URL + '/functions/v1/' + ((body.action === 'seen' || body.action === 'kick') ? 'cc-staff' : 'cc-api'), { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); })
     .catch(function(){ return { status:0, data:{} }; });
 }
@@ -756,6 +756,7 @@ function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 �
 function ccLoad(){
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; ccDraw(); } });
   ccPost({ action:'cc_phones' }).then(function(r){ if(r.status === 200 && r.data.phones){ ccRoles = {}; ccLangs = {}; r.data.phones.forEach(function(p){ ccRoles[p.name] = p.role || ''; ccLangs[p.name] = p.lang || ''; }); ccDraw(); } });
+  ccPost({ action:'seen' }).then(function(r){ if(r.status === 200 && r.data.seen){ ccSeen = r.data.seen; ccDraw(); } });
   ccPost({ action:'cc_aipw_get' }).then(function(r){ if(r.status === 200){ aiSet = !!r.data.set; ccDraw(); } });
   ccPost({ action:'cc_connect_get' }).then(function(r){ if(r.status === 200 && r.data.ok){ ccConn = r.data; ccDraw(); } });
 }
@@ -830,6 +831,8 @@ function ccDraw(){
   p.appendChild(el('h2', null, '콜센터'));
   p.appendChild(el('label', null, '접속한 직원'));
   var names = []; Object.keys(staffList).forEach(function(k){ if(names.indexOf(staffList[k]) < 0) names.push(staffList[k]); });
+  var liveN = names.slice();   // 지금 접속 중(초록)
+  Object.keys(ccSeen).sort().forEach(function(k){ if(names.indexOf(k) < 0) names.push(k); });   // 등록은 돼 있지만 오래 안 연 폰(회색, 알림은 감)
   if(!names.length) p.appendChild(el('p','hint','접속한 직원이 없습니다 (직원이 헤이콜에서 이름을 적고 시작하면 나타납니다)'));
   else {
     if(ccTo && names.indexOf(ccTo) < 0) ccTo = '';
@@ -839,6 +842,7 @@ function ccDraw(){
     names.forEach(function(n){
       var cb = el('button','chip' + (ccTo === n ? ' sel' : ''), n + (ccRoles[n] ? ' · ' + RL[ccRoles[n]] : '') + (ccLangs[n] ? ' · ' + (LGN[ccLangs[n]] || ccLangs[n]) : ''));
       var gd = el('span', 'gd'); gd.setAttribute('aria-label', '접속 중'); cb.insertBefore(gd, cb.firstChild);
+      if(liveN.indexOf(n) < 0){ gd.style.background = '#777'; gd.style.boxShadow = 'none'; gd.setAttribute('aria-label', '오래 접속 안 함'); var hrs = ccSeen[n] ? Math.floor((Date.now() - Date.parse(ccSeen[n])) / 3600000) : 0; if(hrs >= 1) cb.appendChild(el('span', null, ' · ' + (hrs >= 48 ? Math.floor(hrs / 24) + '일' : hrs + '시간') + ' 전')); }
       var lt = 0, longed = false;
       function dn(){ longed = false; clearTimeout(lt); lt = setTimeout(function(){ longed = true; ccPick = n; try{ navigator.vibrate && navigator.vibrate(30); }catch(e){} ccDraw(); }, 600); }
       function up(){ clearTimeout(lt); }
@@ -848,7 +852,7 @@ function ccDraw(){
       nr.appendChild(cb);
     });
     p.appendChild(nr);
-    p.appendChild(el('p','hint','초록 불 = 접속 중 · 이름을 길게 누르면 예약폰/투숙객폰을 지정합니다'));
+    p.appendChild(el('p','hint','초록 불 = 접속 중 · 회색 = 등록은 됐지만 앱을 연 지 오래됨(알림은 감) · 이름을 길게 누르면 예약폰/투숙객폰 지정, 내보내기'));
     if(ccPick && names.indexOf(ccPick) >= 0){
       var pk = el('div'); pk.style.cssText = 'border:2px solid #f5a623;border-radius:12px;padding:10px;margin:8px 0;background:#1c1c21';
       pk.appendChild(el('div', null, ccPick + ' 폰의 역할'));
@@ -879,7 +883,24 @@ function ccDraw(){
       });
       pk.appendChild(pl);
       var cn2 = el('button','chip','닫기'); cn2.onclick = function(){ ccPick = ''; ccDraw(); }; pr.appendChild(cn2);
-      pk.appendChild(pr); p.appendChild(pk);
+      pk.appendChild(pr);
+      var kk = el('button','chip','🚪 ' + ccPick + ' 내보내기'); kk.style.cssText = 'margin-top:12px;border-color:#d9534f;color:#ff8a80';
+      kk.onclick = function(){
+        var nm = ccPick;
+        if(!confirm(nm + ' 폰을 내보낼까요?\n이 직원 폰은 알림을 더 받지 않고 중지됩니다. (같은 이름으로 등록된 폰 전부)')) return;
+        kk.disabled = true;
+        ccPost({ action:'kick', name:nm }).then(function(r){
+          kk.disabled = false;
+          if(r.status === 200){
+            delete ccRoles[nm]; delete ccLangs[nm]; delete ccSeen[nm]; ccPick = '';
+            if(ccTo === nm) ccTo = '';
+            srvStaff = srvStaff.filter(function(x){ return x !== nm; });
+            Object.keys(presStaff).forEach(function(k){ if(presStaff[k] === nm) delete presStaff[k]; });
+            mergeStaff(); toast(nm + ' 내보냈습니다'); ccDraw();
+          } else if(!(r.data && r.data.cancelled)) toast('내보내지 못했습니다 – 다시 시도해주세요');
+        });
+      };
+      pk.appendChild(kk); p.appendChild(pk);
     }
   }
   p.appendChild(el('div','sep'));
