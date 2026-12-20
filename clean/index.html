@@ -23,12 +23,14 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-syste
 .pill.cleaning{background:var(--yel);color:#2b2100}
 .pill.done{background:var(--grn);color:#fff}
 .pill.check{background:#7c3aed;color:#fff}
+.pill.in{background:#ec4899;color:#fff}
 .meta{text-align:center;color:var(--sub);font-size:14px;min-height:20px;margin-bottom:14px}
 .btn{display:block;width:100%;min-height:64px;border-radius:16px;border:0;font-size:20px;font-weight:800;cursor:pointer;margin-bottom:10px;padding:10px 14px}
 .btn:disabled{opacity:.45;cursor:default}
 .btn.start{background:var(--yel);color:#2b2100}
 .btn.done{background:var(--grn);color:#fff}
 .btn.chk{background:#7c3aed;color:#fff}
+.btn.inn{background:#ec4899;color:#fff}
 .btn.cart{background:var(--card);color:var(--tx);border:2px solid var(--line)}
 .btn.cart.on{border-color:var(--pri);color:var(--pri)}
 label.l{display:block;font-size:14px;color:var(--sub);margin:16px 0 6px}
@@ -54,14 +56,14 @@ var CODE = (q.get('c') || '').toLowerCase().slice(0, 40);
 var TOKEN = (q.get('t') || '').slice(0, 40);
 
 var T = {
-  ko:{title:'객실 청소',out:'퇴실 · 청소 필요',cleaning:'청소 중',done:'청소 완료',start:'🧹 청소 시작',fin:'✅ 청소 완료',check:'객실체크',chk:'🔍 객실 체크',cart:'🛒 카트가 필요해요',carted:'🛒 카트 요청함',name:'이름 (선택)',chat:'직원·카운터에게 한 줄 보내기',ph:'예: 수건이 부족해요',send:'보내기',okState:'저장했어요',okCart:'카트 요청을 보냈어요',okMsg:'직원에게 전달했어요',fail:'보내지 못했어요. 다시 시도해 주세요.',limit:'잠시 후 다시 시도해 주세요.',bad:'이 QR은 사용할 수 없어요. 카운터에 문의하세요.',by:'담당'},
-  en:{title:'Room cleaning',out:'Checked out · needs cleaning',cleaning:'Cleaning',done:'Clean · ready',start:'🧹 Start cleaning',fin:'✅ Cleaning done',check:'Room check',chk:'🔍 Room check',cart:'🛒 I need the cart',carted:'🛒 Cart requested',name:'Your name (optional)',chat:'Send a one-line message to staff',ph:'e.g. Out of towels',send:'Send',okState:'Saved',okCart:'Cart request sent',okMsg:'Sent to staff',fail:'Could not send. Please try again.',limit:'Please try again in a moment.',bad:'This QR is not valid. Ask the front desk.',by:'By'},
-  ja:{title:'客室清掃',out:'チェックアウト・要清掃',cleaning:'清掃中',done:'清掃完了',start:'🧹 清掃開始',fin:'✅ 清掃完了',check:'客室チェック',chk:'🔍 客室チェック',cart:'🛒 カートが必要です',carted:'🛒 カート依頼済み',name:'お名前（任意）',chat:'スタッフに一言送る',ph:'例：タオルが足りません',send:'送信',okState:'保存しました',okCart:'カートの依頼を送りました',okMsg:'スタッフに伝えました',fail:'送信できませんでした。もう一度お試しください。',limit:'しばらくしてからもう一度お試しください。',bad:'このQRは使えません。フロントに問い合わせてください。',by:'担当'},
-  zh:{title:'客房清洁',out:'已退房 · 待清洁',cleaning:'清洁中',done:'清洁完成',start:'🧹 开始清洁',fin:'✅ 清洁完成',check:'客房检查',chk:'🔍 客房检查',cart:'🛒 需要清洁车',carted:'🛒 已请求清洁车',name:'姓名（可选）',chat:'给工作人员发一句话',ph:'例如：毛巾不够',send:'发送',okState:'已保存',okCart:'已发送清洁车请求',okMsg:'已转达给工作人员',fail:'发送失败，请重试。',limit:'请稍后再试。',bad:'此二维码无法使用，请联系前台。',by:'负责人'},
-  th:{title:'ทำความสะอาดห้อง',out:'เช็คเอาท์แล้ว · ต้องทำความสะอาด',cleaning:'กำลังทำความสะอาด',done:'ทำความสะอาดเสร็จแล้ว',start:'🧹 เริ่มทำความสะอาด',fin:'✅ ทำความสะอาดเสร็จ',check:'ตรวจห้อง',chk:'🔍 ตรวจห้อง',cart:'🛒 ต้องการรถเข็น',carted:'🛒 ขอรถเข็นแล้ว',name:'ชื่อ (ไม่บังคับ)',chat:'ส่งข้อความสั้น ๆ ถึงพนักงาน',ph:'เช่น ผ้าเช็ดตัวไม่พอ',send:'ส่ง',okState:'บันทึกแล้ว',okCart:'ส่งคำขอรถเข็นแล้ว',okMsg:'ส่งถึงพนักงานแล้ว',fail:'ส่งไม่สำเร็จ กรุณาลองอีกครั้ง',limit:'กรุณาลองใหม่ในอีกสักครู่',bad:'QR นี้ใช้ไม่ได้ โปรดติดต่อเคาน์เตอร์',by:'โดย'},
-  vi:{title:'Dọn phòng',out:'Đã trả phòng · cần dọn',cleaning:'Đang dọn',done:'Đã dọn xong',start:'🧹 Bắt đầu dọn',fin:'✅ Dọn xong',check:'Kiểm tra phòng',chk:'🔍 Kiểm tra phòng',cart:'🛒 Cần xe đẩy',carted:'🛒 Đã yêu cầu xe đẩy',name:'Tên (không bắt buộc)',chat:'Gửi một dòng cho nhân viên',ph:'Ví dụ: Hết khăn tắm',send:'Gửi',okState:'Đã lưu',okCart:'Đã gửi yêu cầu xe đẩy',okMsg:'Đã gửi cho nhân viên',fail:'Không gửi được. Vui lòng thử lại.',limit:'Vui lòng thử lại sau ít phút.',bad:'Mã QR này không dùng được. Hãy hỏi quầy lễ tân.',by:'Bởi'},
-  mn:{title:'Өрөөний цэвэрлэгээ',out:'Гарсан · цэвэрлэх шаардлагатай',cleaning:'Цэвэрлэж байна',done:'Цэвэрлэж дууссан',start:'🧹 Цэвэрлэж эхлэх',fin:'✅ Цэвэрлэж дууссан',check:'Өрөө шалгалт',chk:'🔍 Өрөө шалгах',cart:'🛒 Тэрэг хэрэгтэй',carted:'🛒 Тэрэг хүссэн',name:'Нэр (заавал биш)',chat:'Ажилтанд нэг мөр илгээх',ph:'Жишээ: Алчуур дууссан',send:'Илгээх',okState:'Хадгаллаа',okCart:'Тэрэгний хүсэлт илгээлээ',okMsg:'Ажилтанд дамжууллаа',fail:'Илгээж чадсангүй. Дахин оролдоно уу.',limit:'Түр хүлээгээд дахин оролдоно уу.',bad:'Энэ QR ажиллахгүй байна. Ресепшнээс асуугаарай.',by:'Хариуцсан'},
-  ru:{title:'Уборка номера',out:'Выехали · нужна уборка',cleaning:'Идёт уборка',done:'Уборка завершена',start:'🧹 Начать уборку',fin:'✅ Уборка завершена',check:'Проверка номера',chk:'🔍 Проверка номера',cart:'🛒 Нужна тележка',carted:'🛒 Тележка запрошена',name:'Имя (необязательно)',chat:'Отправить сотрудникам одну строку',ph:'Напр.: закончились полотенца',send:'Отправить',okState:'Сохранено',okCart:'Запрос на тележку отправлен',okMsg:'Передано сотрудникам',fail:'Не удалось отправить. Повторите.',limit:'Повторите чуть позже.',bad:'Этот QR не работает. Обратитесь на ресепшен.',by:'Кто'}
+  ko:{title:'객실 청소',out:'퇴실 · 청소 필요',cleaning:'청소 중',done:'청소 완료',start:'🧹 청소 시작',fin:'✅ 청소 완료',check:'객실체크',chk:'🔍 객실 체크',in:'입실확인',inn:'🏠 입실 확인',cart:'🛒 카트가 필요해요',carted:'🛒 카트 요청함',name:'이름 (선택)',chat:'직원·카운터에게 한 줄 보내기',ph:'예: 수건이 부족해요',send:'보내기',okState:'저장했어요',okCart:'카트 요청을 보냈어요',okMsg:'직원에게 전달했어요',fail:'보내지 못했어요. 다시 시도해 주세요.',limit:'잠시 후 다시 시도해 주세요.',bad:'이 QR은 사용할 수 없어요. 카운터에 문의하세요.',by:'담당'},
+  en:{title:'Room cleaning',out:'Checked out · needs cleaning',cleaning:'Cleaning',done:'Clean · ready',start:'🧹 Start cleaning',fin:'✅ Cleaning done',check:'Room check',chk:'🔍 Room check',in:'Check-in confirmed',inn:'🏠 Check-in confirmed',cart:'🛒 I need the cart',carted:'🛒 Cart requested',name:'Your name (optional)',chat:'Send a one-line message to staff',ph:'e.g. Out of towels',send:'Send',okState:'Saved',okCart:'Cart request sent',okMsg:'Sent to staff',fail:'Could not send. Please try again.',limit:'Please try again in a moment.',bad:'This QR is not valid. Ask the front desk.',by:'By'},
+  ja:{title:'客室清掃',out:'チェックアウト・要清掃',cleaning:'清掃中',done:'清掃完了',start:'🧹 清掃開始',fin:'✅ 清掃完了',check:'客室チェック',chk:'🔍 客室チェック',in:'入室確認',inn:'🏠 入室確認',cart:'🛒 カートが必要です',carted:'🛒 カート依頼済み',name:'お名前（任意）',chat:'スタッフに一言送る',ph:'例：タオルが足りません',send:'送信',okState:'保存しました',okCart:'カートの依頼を送りました',okMsg:'スタッフに伝えました',fail:'送信できませんでした。もう一度お試しください。',limit:'しばらくしてからもう一度お試しください。',bad:'このQRは使えません。フロントに問い合わせてください。',by:'担当'},
+  zh:{title:'客房清洁',out:'已退房 · 待清洁',cleaning:'清洁中',done:'清洁完成',start:'🧹 开始清洁',fin:'✅ 清洁完成',check:'客房检查',chk:'🔍 客房检查',in:'入住确认',inn:'🏠 入住确认',cart:'🛒 需要清洁车',carted:'🛒 已请求清洁车',name:'姓名（可选）',chat:'给工作人员发一句话',ph:'例如：毛巾不够',send:'发送',okState:'已保存',okCart:'已发送清洁车请求',okMsg:'已转达给工作人员',fail:'发送失败，请重试。',limit:'请稍后再试。',bad:'此二维码无法使用，请联系前台。',by:'负责人'},
+  th:{title:'ทำความสะอาดห้อง',out:'เช็คเอาท์แล้ว · ต้องทำความสะอาด',cleaning:'กำลังทำความสะอาด',done:'ทำความสะอาดเสร็จแล้ว',start:'🧹 เริ่มทำความสะอาด',fin:'✅ ทำความสะอาดเสร็จ',check:'ตรวจห้อง',chk:'🔍 ตรวจห้อง',in:'ยืนยันเข้าพัก',inn:'🏠 ยืนยันเข้าพัก',cart:'🛒 ต้องการรถเข็น',carted:'🛒 ขอรถเข็นแล้ว',name:'ชื่อ (ไม่บังคับ)',chat:'ส่งข้อความสั้น ๆ ถึงพนักงาน',ph:'เช่น ผ้าเช็ดตัวไม่พอ',send:'ส่ง',okState:'บันทึกแล้ว',okCart:'ส่งคำขอรถเข็นแล้ว',okMsg:'ส่งถึงพนักงานแล้ว',fail:'ส่งไม่สำเร็จ กรุณาลองอีกครั้ง',limit:'กรุณาลองใหม่ในอีกสักครู่',bad:'QR นี้ใช้ไม่ได้ โปรดติดต่อเคาน์เตอร์',by:'โดย'},
+  vi:{title:'Dọn phòng',out:'Đã trả phòng · cần dọn',cleaning:'Đang dọn',done:'Đã dọn xong',start:'🧹 Bắt đầu dọn',fin:'✅ Dọn xong',check:'Kiểm tra phòng',chk:'🔍 Kiểm tra phòng',in:'Xác nhận nhận phòng',inn:'🏠 Xác nhận nhận phòng',cart:'🛒 Cần xe đẩy',carted:'🛒 Đã yêu cầu xe đẩy',name:'Tên (không bắt buộc)',chat:'Gửi một dòng cho nhân viên',ph:'Ví dụ: Hết khăn tắm',send:'Gửi',okState:'Đã lưu',okCart:'Đã gửi yêu cầu xe đẩy',okMsg:'Đã gửi cho nhân viên',fail:'Không gửi được. Vui lòng thử lại.',limit:'Vui lòng thử lại sau ít phút.',bad:'Mã QR này không dùng được. Hãy hỏi quầy lễ tân.',by:'Bởi'},
+  mn:{title:'Өрөөний цэвэрлэгээ',out:'Гарсан · цэвэрлэх шаардлагатай',cleaning:'Цэвэрлэж байна',done:'Цэвэрлэж дууссан',start:'🧹 Цэвэрлэж эхлэх',fin:'✅ Цэвэрлэж дууссан',check:'Өрөө шалгалт',chk:'🔍 Өрөө шалгах',in:'Орсон баталгаажуулалт',inn:'🏠 Орсныг баталгаажуулах',cart:'🛒 Тэрэг хэрэгтэй',carted:'🛒 Тэрэг хүссэн',name:'Нэр (заавал биш)',chat:'Ажилтанд нэг мөр илгээх',ph:'Жишээ: Алчуур дууссан',send:'Илгээх',okState:'Хадгаллаа',okCart:'Тэрэгний хүсэлт илгээлээ',okMsg:'Ажилтанд дамжууллаа',fail:'Илгээж чадсангүй. Дахин оролдоно уу.',limit:'Түр хүлээгээд дахин оролдоно уу.',bad:'Энэ QR ажиллахгүй байна. Ресепшнээс асуугаарай.',by:'Хариуцсан'},
+  ru:{title:'Уборка номера',out:'Выехали · нужна уборка',cleaning:'Идёт уборка',done:'Уборка завершена',start:'🧹 Начать уборку',fin:'✅ Уборка завершена',check:'Проверка номера',chk:'🔍 Проверка номера',in:'Заселение подтверждено',inn:'🏠 Подтвердить заселение',cart:'🛒 Нужна тележка',carted:'🛒 Тележка запрошена',name:'Имя (необязательно)',chat:'Отправить сотрудникам одну строку',ph:'Напр.: закончились полотенца',send:'Отправить',okState:'Сохранено',okCart:'Запрос на тележку отправлен',okMsg:'Передано сотрудникам',fail:'Не удалось отправить. Повторите.',limit:'Повторите чуть позже.',bad:'Этот QR не работает. Обратитесь на ресепшен.',by:'Кто'}
 };
 var LN = {ko:'한국어',en:'English',ja:'日本語',zh:'中文',th:'ไทย',vi:'Tiếng Việt',mn:'Монгол',ru:'Русский'};
 
@@ -114,13 +116,15 @@ function render(){
   b2.onclick = function(){ setState('done'); };
   var bk = h('button','btn chk', t('chk')); bk.disabled = busy || info.state === 'check';
   bk.onclick = function(){ setState('check'); };
+  var bi = h('button','btn inn', t('inn')); bi.disabled = busy || info.state === 'in';
+  bi.onclick = function(){ setState('in'); };
   var b3 = h('button','btn cart' + (info.cart ? ' on' : ''), info.cart ? t('carted') : t('cart')); b3.disabled = busy;
   b3.onclick = function(){ if(busy) return; busy = true; render(); api({ action:'cart' }).then(function(r){
     busy = false;
     if(r.s === 200 && r.d.ok){ info.cart = true; toast(t('okCart')); } else toast(r.s === 429 ? t('limit') : t('fail'));
     render();
   }); };
-  app.appendChild(b1); app.appendChild(b2); app.appendChild(bk); app.appendChild(b3);
+  app.appendChild(b1); app.appendChild(b2); app.appendChild(bk); app.appendChild(bi); app.appendChild(b3);
 
   app.appendChild(h('label','l', t('name')));
   var ni = h('input'); ni.type = 'text'; ni.maxLength = 12; ni.value = nameVal; ni.autocomplete = 'off';
@@ -149,7 +153,7 @@ function setState(st){
     busy = false;
     if(r.s === 200 && r.d.ok){
       info.state = st; info.at = new Date().toISOString(); info.by = (lsGet('cl:name') || '').slice(0, 12) || '청소';
-      if(st === 'done' || st === 'check') info.cart = false;
+      if(st !== 'cleaning') info.cart = false;
       toast(t('okState'));
     } else toast(r.s === 429 ? t('limit') : t('fail'));
     render();

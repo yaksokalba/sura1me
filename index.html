@@ -1183,7 +1183,7 @@ function trDraw(main){
 
 
 /* ===== 객실 청소 상태 (카운터 '객실' 버튼): 퇴실 빨강 · 청소중 노랑 · 청소완료 초록 + 청소 QR ===== */
-var RM_ST = { out:['퇴실','#d92d20','#fff'], cleaning:['청소중','#f5b700','#2b2100'], done:['청소완료','#12a150','#fff'], check:['객실체크','#7c3aed','#fff'] };
+var RM_ST = { out:['퇴실','#d92d20','#fff'], cleaning:['청소중','#f5b700','#2b2100'], done:['청소완료','#12a150','#fff'], check:['객실체크','#7c3aed','#fff'], 'in':['입실확인','#ec4899','#fff'] };
 function cleanLink(tok){ return new URL('clean/', location.href.split('#')[0].split('?')[0]).href + '?c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(tok); }
 function rmShow(){
   ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = true; rmData = null; rmSel = 0; rmQr = 0;
@@ -1199,7 +1199,7 @@ function rmLoad(){
 }
 function rmSet(rm, st){
   ccPost({ action:'rm_set', room_id:rm.id, state:st, by:'카운터' }).then(function(r){
-    if(r.status === 200){ rm.state = st; rm.by = '카운터'; rm.at = new Date().toISOString(); if(st === 'done' || st === 'check') rm.cart = false; toast(rm.text + ' → ' + RM_ST[st][0]); ccDraw(); rmLoad(); }
+    if(r.status === 200){ rm.state = st; rm.by = '카운터'; rm.at = new Date().toISOString(); if(st !== 'out' && st !== 'cleaning') rm.cart = false; toast(rm.text + ' → ' + RM_ST[st][0]); ccDraw(); rmLoad(); }
     else toast('바꾸지 못했습니다');
   });
 }
@@ -1207,7 +1207,7 @@ function rmDraw(main){
   var p = el('div','panel');
   p.appendChild(el('h2', null, '객실 청소 상태'));
   var lg = el('div'); lg.style.cssText = 'display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin:2px 0 10px';
-  ['out','cleaning','done','check'].forEach(function(k){
+  ['out','cleaning','done','check','in'].forEach(function(k){
     var s = el('span'); var d = el('span'); d.style.cssText = 'display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;background:' + RM_ST[k][1];
     s.appendChild(d); s.appendChild(document.createTextNode(RM_ST[k][0])); lg.appendChild(s);
   });
@@ -1233,7 +1233,7 @@ function rmDraw(main){
       var box = el('div'); box.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:10px 12px;margin:12px 0;background:#1c1c21';
       var ti = el('div', null, cur.text); ti.style.cssText = 'font-size:17px;font-weight:700;margin-bottom:8px'; box.appendChild(ti);
       var row = el('div'); row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
-      ['out','cleaning','done','check'].forEach(function(k){
+      ['out','cleaning','done','check','in'].forEach(function(k){
         var ch = el('button','chip' + (cur.state === k ? ' sel' : ''), RM_ST[k][0]);
         ch.onclick = function(){ if(cur.state !== k) rmSet(cur, k); };
         row.appendChild(ch);
