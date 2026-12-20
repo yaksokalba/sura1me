@@ -821,6 +821,7 @@ var SR_LANG = { ko:'ko-KR', en:'en-US', ja:'ja-JP', zh:'zh-CN', vi:'vi-VN', th:'
 var TR_LANGS = [['en','영어'],['ja','일본어'],['zh','중국어'],['vi','베트남어'],['th','태국어'],['id','인도네시아어'],['ru','러시아어'],['fr','프랑스어'],['es','스페인어'],['de','독일어'],['mn','몽골어']];
 function trName(c){ for(var i = 0; i < TR_LANGS.length; i++) if(TR_LANGS[i][0] === c) return TR_LANGS[i][1]; return c; }
 var ccRec = null;
+var ccDraft = '';
 var ccStopReq = false;
 function ccStop(){ ccStopReq = true; try{ if(ccRec) ccRec.stop(); }catch(e){} }
 // 말한 뒤 1.8초 조용하면 바로 번역(아무 말 없으면 6초). 더 빨리 끝내려면 버튼을 한 번 더 누름 (최대 60초)
@@ -943,19 +944,30 @@ function ccDraw(){
     ccListen('ko', function(s){ vs.textContent = s; }, function(txt, unsup){
       vb.textContent = '🎙 음성 보내기';
       if(unsup){ txt = prompt('보낼 말을 입력하세요') || ''; }
-      txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-      if(!txt){ vs.textContent = '들리지 않았습니다 – 다시 눌러 말씀해주세요'; return; }
-      vs.textContent = '보내는 중: ' + txt;
-      var to = ccTo;
-      var sp = to ? ccPost({ action:'cc_say', text:txt, to:to }) : Promise.all(names.concat(Object.keys(ccRoles).filter(function(k){ return names.indexOf(k) < 0; })).map(function(n){ return ccPost({ action:'cc_say', text:txt, to:n }); })).then(function(rs){ return rs.length && rs.every(function(r){ return r.status === 200; }) ? rs[0] : { status:0 }; });
-      sp.then(function(r){ vs.textContent = r.status === 200 ? '✔ ' + (to ? to + '님에게' : '직원에게') + ' 보냈습니다: ' + txt : '보내지 못했습니다 – 다시 시도해주세요'; });
+      sendTxt(txt, '들리지 않았습니다 – 다시 눌러 말씀해주세요');
     });
   };
+  function sendTxt(txt, emptyMsg, after){
+    txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if(!txt){ vs.textContent = emptyMsg; return; }
+    vs.textContent = '보내는 중: ' + txt;
+    var to = ccTo;
+    var sp = to ? ccPost({ action:'cc_say', text:txt, to:to }) : Promise.all(names.concat(Object.keys(ccRoles).filter(function(k){ return names.indexOf(k) < 0; })).map(function(n){ return ccPost({ action:'cc_say', text:txt, to:n }); })).then(function(rs){ return rs.length && rs.every(function(r){ return r.status === 200; }) ? rs[0] : { status:0 }; });
+    sp.then(function(r){ vs.textContent = r.status === 200 ? '✔ ' + (to ? to + '님에게' : '직원에게') + ' 보냈습니다: ' + txt : '보내지 못했습니다 – 다시 시도해주세요'; if(after) after(r.status === 200); });
+  }
+  var tw = el('div'); tw.style.cssText = 'display:flex;gap:8px;margin:8px 0';
+  var ti = el('input'); ti.type = 'text'; ti.id = 'cctxt'; ti.maxLength = 120; ti.placeholder = '✍ 문자로 쓰기 (음성이 틀릴 때)'; ti.value = ccDraft;
+  ti.style.cssText = 'flex:1;min-width:0;padding:12px;border-radius:12px;border:1px solid #444;background:#1c1c21;color:#fff;font-size:16px';
+  var tb = el('button','chip','보내기'); tb.style.flexShrink = '0';
+  ti.oninput = function(){ ccDraft = ti.value; };
+  function goTxt(){ if(!ti.value.trim()){ ti.focus(); return; } tb.disabled = true; sendTxt(ti.value, '', function(ok){ tb.disabled = false; if(ok){ ccDraft = ''; ti.value = ''; } }); }
+  tb.onclick = goTxt; ti.onkeydown = function(e){ if(e.key === 'Enter'){ e.preventDefault(); goTxt(); } };
+  tw.appendChild(ti); tw.appendChild(tb);
   var ab = el('button','big alt','🌐 AI 통역 (외국인 손님)');
   ab.onclick = function(){ trView = true; ccDraw(); };
   var rb = el('button','big alt','📋 상담 기록 (전화별)'); if(recCnt > 0) rb.innerHTML = '📋 상담 기록 (전화별)<span class="nbd">' + (recCnt > 99 ? '99+' : recCnt) + '</span>';
   rb.onclick = function(){ recView = true; recList = null; recLoad(); ccDraw(); };
-  p.appendChild(vb); p.appendChild(vs); p.appendChild(ab); p.appendChild(rb);
+  p.appendChild(vb); p.appendChild(vs); p.appendChild(tw); p.appendChild(ab); p.appendChild(rb);
 
   var GT = ['[투숙객 요청]', '[투숙객 AI]', '[투숙객 음성]'];   // 손님이 QR 버튼·AI로 보낸 글 (예전 음성 글 포함)
   var gm = ccMsgs.filter(function(m){ var t = String(m.text); return GT.some(function(g){ return t.indexOf(g) === 0; }); }).slice(0, 6);
