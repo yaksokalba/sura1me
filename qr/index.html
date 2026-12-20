@@ -180,8 +180,19 @@ function render(){
   app.appendChild(chatBlock());
 }
 /* ---- 손님 AI 문자 채팅 (말은 손님 폰이 글자로 바꿈 → 요금은 글자 값만) ---- */
+function guessLang(q){   // 손님이 친 글자로 언어를 추정(글자 종류로만 판단, 애매하면 빈 값)
+  if(/[\uAC00-\uD7A3]/.test(q)) return 'ko';
+  if(/[\u3040-\u30FF]/.test(q)) return 'ja';
+  if(/[\u4E00-\u9FFF]/.test(q)) return 'zh';
+  if(/[\u0E00-\u0E7F]/.test(q)) return 'th';
+  if(/[\u0400-\u04FF]/.test(q)) return /[\u04E9\u04AF\u04E8\u04AE]/.test(q) ? 'mn' : 'ru';
+  if(/[\u1EA0-\u1EF9\u01A0\u01A1\u01AF\u01B0\u0110\u0111]/.test(q)) return 'vi';
+  if(/[A-Za-z]{2,}/.test(q)) return 'en';
+  return '';
+}
 function textSend(q){
   q = String(q||'').trim(); if(!q || tbusy) return;
+  var g = guessLang(q); if(g && g!==lang && T[g]){ lang = g; lsSet('qr:lang', g); }   // 친 글자에 맞춰 화면 언어도 바꿈
   tlog.push({me:true, text:q}); tbusy = true; tinput = ''; render();
   var hist = tlog.slice(0,-1).filter(function(m){ return !m.note; }).slice(-6).map(function(m){ return {r:m.me?'u':'a', t:m.text}; });
   apiAi({q:q, h:hist}).then(function(r){
