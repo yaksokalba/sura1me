@@ -115,6 +115,7 @@
   <h1 id="title">Hey Bell</h1>
   <span class="dot" id="dot" title="연결 상태"></span>
   <button class="gear" id="ccb" hidden>콜센터</button>
+  <button class="gear" id="rmb" hidden>객실</button>
   <button class="gear" id="admin" hidden>관리</button>
   <button class="gear" id="gear" hidden>설정</button>
 </header>
@@ -231,6 +232,7 @@ function connect(){
   channel.on('broadcast', { event:'config' }, function(){ fetchConfig(); });
   channel.on('broadcast', { event:'kick' }, function(m){ onKick((m.payload || {}).name); });
   channel.on('broadcast', { event:'cc' }, function(m){ ccOnNew(m.payload || {}); });
+  channel.on('broadcast', { event:'cc_clean' }, function(){ if(mode === 'counter' && ccOpen && rmView && ccReady()) rmLoad(); });
   channel.on('presence', { event:'sync' }, readPresence);
   channel.subscribe(function(status){ setStatus(status === 'SUBSCRIBED'); if(status === 'SUBSCRIBED') trackStaff(); });
 }
@@ -727,6 +729,7 @@ function fetchConfig(){
 /* ===== 콜센터 (투숙객 응대): 접속한 직원 · 음성 보내기 · AI 통역 — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
 var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, ccSeen = {}, LGN = { vi:'베트남어', en:'영어', zh:'중국어', ja:'일본어', th:'태국어', mn:'몽골어' }, ccPick = '';
+var rmView = false, rmData = null, rmSel = 0, rmQr = 0;
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
 var CC_EDIT = { kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
@@ -734,7 +737,7 @@ function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
 function ccReady(){ return !!(ccPw || ccDevTok()); }
 function ccPostRaw(body){
   body.code = code; var d = ccDevTok(); if(d) body.dev = d; if(ccPw) body.admin = ccPw;
-  return fetch(SUPABASE_URL + '/functions/v1/' + ((body.action === 'seen' || body.action === 'kick') ? 'cc-staff' : 'cc-api'), { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
+  return fetch(SUPABASE_URL + '/functions/v1/' + ((body.action === 'seen' || body.action === 'kick') ? 'cc-staff' : String(body.action).indexOf('rm_') === 0 ? 'clean' : 'cc-api'), { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); })
     .catch(function(){ return { status:0, data:{} }; });
 }
@@ -774,9 +777,10 @@ function ccAuthFail(r){
 }
 function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 폰으로 갔을 때 카운터에도 알림
   if(mode !== 'counter') return;
-  toast('투숙객이 말을 보냈습니다 (콜센터 버튼)');
+  toast(m.clean ? '청소 담당이 메시지를 보냈습니다 (객실 버튼)' : '투숙객이 말을 보냈습니다 (콜센터 버튼)');
   try{ chime(); }catch(e){}
   if(ccReady() && ccOpen && !trView) ccLoad();
+  if(m.clean && ccReady() && ccOpen && rmView) rmLoad();
   setTimeout(recCount, 1500);
 }
 function ccLoad(){
@@ -807,9 +811,9 @@ function ccLogin(){
   var bk = el('button','big alt','닫기'); bk.onclick = ccClose;
   p.appendChild(ok); p.appendChild(bk); main.appendChild(p);
 }
-function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
+function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
 function ccShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
 }
 
 /* 말하기 → 글자 (폰 브라우저의 음성 인식) */
@@ -851,6 +855,7 @@ function trSpeak(text, lang){
 function ccDraw(){
   if(!ccOpen || !ccReady() || qrOpen) return;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  if(rmView){ rmDraw(main); return; }
   if(trView){ trDraw(main); return; }
   if(recView){ recDraw(main); return; }
   var p = el('div','panel');
@@ -1176,6 +1181,120 @@ function trDraw(main){
   p.appendChild(bk); main.appendChild(p);
 }
 
+
+/* ===== 객실 청소 상태 (카운터 '객실' 버튼): 퇴실 빨강 · 청소중 노랑 · 청소완료 초록 + 청소 QR ===== */
+var RM_ST = { out:['퇴실','#d92d20','#fff'], cleaning:['청소중','#f5b700','#2b2100'], done:['청소완료','#12a150','#fff'] };
+function cleanLink(tok){ return new URL('clean/', location.href.split('#')[0].split('?')[0]).href + '?c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(tok); }
+function rmShow(){
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = true; rmData = null; rmSel = 0; rmQr = 0;
+  ccDraw(); rmLoad();
+  ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; if(rmView) ccDraw(); } });
+}
+function rmLoad(){
+  ccPost({ action:'rm_list' }).then(function(r){
+    if(r.status === 200 && r.data.rooms){ rmData = r.data.rooms; if(rmView) ccDraw(); }
+    else if(r.status === 403 || r.status === 429 || (r.data && r.data.cancelled)){ /* ccAuthFail 이 처리 */ }
+    else toast('불러오지 못했습니다 – 잠시 후 다시 시도해주세요');
+  });
+}
+function rmSet(rm, st){
+  ccPost({ action:'rm_set', room_id:rm.id, state:st, by:'카운터' }).then(function(r){
+    if(r.status === 200){ rm.state = st; rm.by = '카운터'; rm.at = new Date().toISOString(); if(st === 'done') rm.cart = false; toast(rm.text + ' → ' + RM_ST[st][0]); ccDraw(); rmLoad(); }
+    else toast('바꾸지 못했습니다');
+  });
+}
+function rmDraw(main){
+  var p = el('div','panel');
+  p.appendChild(el('h2', null, '객실 청소 상태'));
+  var lg = el('div'); lg.style.cssText = 'display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin:2px 0 10px';
+  ['out','cleaning','done'].forEach(function(k){
+    var s = el('span'); var d = el('span'); d.style.cssText = 'display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;background:' + RM_ST[k][1];
+    s.appendChild(d); s.appendChild(document.createTextNode(RM_ST[k][0])); lg.appendChild(s);
+  });
+  p.appendChild(lg);
+  if(!rmData){ p.appendChild(el('p','hint','불러오는 중...')); }
+  else if(!rmData.length){ p.appendChild(el('p','hint','등록된 객실이 없습니다')); }
+  else {
+    var g = el('div'); g.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px';
+    rmData.forEach(function(rm){
+      var c = RM_ST[rm.state] || RM_ST.done;
+      var b = el('button'); b.style.cssText = 'border:3px solid ' + (rmSel === rm.id ? '#fff' : 'transparent') + ';border-radius:14px;padding:12px 8px;min-height:88px;cursor:pointer;text-align:center;background:' + c[1] + ';color:' + c[2];
+      var a = el('div', null, rm.text); a.style.cssText = 'font-size:20px;font-weight:800';
+      var sb = el('div', null, c[0] + (rm.cart ? ' 🛒' : '')); sb.style.cssText = 'font-size:15px;font-weight:700;margin-top:2px';
+      var d = new Date(rm.at); var sub = (rm.by || '') + (rm.at && !isNaN(d) ? ' ' + hhmm(d.getTime()) : '');
+      var m = el('div', null, sub); m.style.cssText = 'font-size:12px;opacity:.85;margin-top:2px;min-height:15px';
+      b.appendChild(a); b.appendChild(sb); b.appendChild(m);
+      b.onclick = function(){ rmSel = (rmSel === rm.id ? 0 : rm.id); rmQr = 0; ccDraw(); };
+      g.appendChild(b);
+    });
+    p.appendChild(g);
+    var cur = rmData.filter(function(x){ return x.id === rmSel; })[0];
+    if(cur){
+      var box = el('div'); box.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:10px 12px;margin:12px 0;background:#1c1c21';
+      var ti = el('div', null, cur.text); ti.style.cssText = 'font-size:17px;font-weight:700;margin-bottom:8px'; box.appendChild(ti);
+      var row = el('div'); row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+      ['out','cleaning','done'].forEach(function(k){
+        var ch = el('button','chip' + (cur.state === k ? ' sel' : ''), RM_ST[k][0]);
+        ch.onclick = function(){ if(cur.state !== k) rmSet(cur, k); };
+        row.appendChild(ch);
+      });
+      box.appendChild(row);
+      var row2 = el('div'); row2.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+      if(cur.cart){
+        var cb = el('button','chip','🛒 카트 전달 확인');
+        cb.onclick = function(){ ccPost({ action:'rm_cartoff', room_id:cur.id }).then(function(r){ if(r.status === 200){ cur.cart = false; ccDraw(); rmLoad(); } else toast('실패'); }); };
+        row2.appendChild(cb);
+      }
+      var qv = el('button','chip' + (rmQr === cur.id ? ' sel' : ''), rmQr === cur.id ? '청소 QR 닫기' : '청소 QR 보기');
+      qv.onclick = function(){ if(rmQr === cur.id){ rmQr = 0; ccDraw(); } else qrLoadLib(function(){ rmQr = cur.id; ccDraw(); }); };
+      var cp = el('button','chip','링크 복사');
+      cp.onclick = function(){ try{ navigator.clipboard.writeText(cleanLink(cur.token)).then(function(){ toast('복사했습니다'); }); }catch(e){ toast('복사 실패'); } };
+      var rt = el('button','chip','QR 바꾸기');
+      rt.onclick = function(){
+        if(!confirm(cur.text + '의 청소 QR을 새로 바꿉니다. 붙여 둔 QR은 쓸 수 없게 됩니다. 계속할까요?')) return;
+        ccPost({ action:'rm_rotate', room_id:cur.id }).then(function(r){ if(r.status === 200){ toast('바꿨습니다 – 새 QR을 다시 인쇄하세요'); rmQr = 0; rmLoad(); } else toast('실패'); });
+      };
+      row2.appendChild(qv); row2.appendChild(cp); row2.appendChild(rt); box.appendChild(row2);
+      if(rmQr === cur.id && window.qrcode){
+        var q = el('div'); q.style.cssText = 'background:#fff;border-radius:12px;padding:8px;margin-top:10px;max-width:260px';
+        q.innerHTML = qrSvg(cleanLink(cur.token)); box.appendChild(q);
+        var lk = el('div', null, cleanLink(cur.token)); lk.style.cssText = 'font-size:11px;color:#9a9aa3;margin-top:6px;word-break:break-all'; box.appendChild(lk);
+      }
+      p.appendChild(box);
+    }
+    var pr = el('button','big alt','전체 청소 QR 인쇄');
+    pr.onclick = function(){
+      qrLoadLib(function(){
+        var old = $('qrprint'); if(old) old.remove();
+        var d = el('div'); d.id = 'qrprint';
+        rmData.forEach(function(rm){
+          var c = el('div','pq'); c.appendChild(el('h1', null, rm.text + ' 청소'));
+          var sv = el('div'); sv.innerHTML = qrSvg(cleanLink(rm.token)); c.appendChild(sv);
+          c.appendChild(el('p', null, '직원·파출용: 찍어서 청소 시작·완료·카트 요청'));
+          c.appendChild(el('p', null, 'Staff only: scan for cleaning start / done / cart'));
+          d.appendChild(c);
+        });
+        document.body.appendChild(d);
+        window.onafterprint = function(){ var x = $('qrprint'); if(x) x.remove(); window.onafterprint = null; };
+        window.print();
+      });
+    };
+    p.appendChild(pr);
+  }
+  var cm = ccMsgs.filter(function(m){ return String(m.text).indexOf('[청소]') === 0; }).slice(0, 8);
+  if(cm.length){
+    p.appendChild(el('div','sep'));
+    p.appendChild(el('label', null, '청소 담당이 보낸 말 (최근)'));
+    cm.forEach(function(m){
+      var bx = el('div'); bx.style.cssText = 'border:2px solid #2c2c32;border-radius:12px;padding:8px 12px;margin:6px 0;background:#1c1c21;font-size:15px;line-height:1.4;word-break:break-all';
+      bx.appendChild(el('div', null, hhmm(new Date(m.created_at).getTime()) + ' · ' + String(m.text).replace(/^\[청소\] ?/, '') + (m.acked_by ? '  ✔ ' + m.acked_by : '')));
+      p.appendChild(bx);
+    });
+  }
+  var bk = el('button','big alt','뒤로'); bk.onclick = function(){ rmView = false; ccShow(); }; p.appendChild(bk);
+  main.appendChild(p);
+}
+
 var qrOpen = false, qrData = null, qrView = 0;
 function qrLoadLib(cb){
   if(window.qrcode) return cb();
@@ -1263,6 +1382,7 @@ function qrDraw(){
 }
 setInterval(recCount, 60000); setTimeout(recCount, 3000);
 $('ccb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) ccShow(); else ccLogin(); };
+$('rmb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) rmShow(); else ccLogin(); };
 
 /* ===== 관리자 설정 화면 (카운터에서만) ===== */
 function closeAdmin(){
@@ -1784,7 +1904,7 @@ function runTitle(){
 function openRunning(){
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter');
   runTitle();
   if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); fetchStaff(); } else renderStaff();
 }
@@ -2063,7 +2183,7 @@ function renderSetup(){
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   $('title').textContent = 'Hey Bell';
   $('gear').hidden = true;
-  $('admin').hidden = true; $('ccb').hidden = true;
+  $('admin').hidden = true; $('ccb').hidden = true; $('rmb').hidden = true;
   var s = el('div','screen');
   s.appendChild(el('label', null, '매장 코드 (가게를 만든 사장님이 정한 코드)'));
   var ci = el('input'); ci.type = 'text'; ci.value = code; ci.placeholder = '예: myshop-2580';
@@ -2344,7 +2464,7 @@ function start(){
   if(!mode || !code){ if(shops.length) renderShops(); else if(code) renderSetup(); else renderWelcome(); return; }
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter');
   runTitle();
   loadCachedConfig();                 // 인터넷이 느려도 마지막 설정으로 바로 표시
   presStaff = {}; srvStaff = []; staffList = {};
