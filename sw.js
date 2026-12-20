@@ -12,7 +12,7 @@ self.addEventListener('push', function(e){
   e.waitUntil((async function(){
     // 앱이 열려 있으면 음성 안내도 할 수 있게 전달 (실시간 연결이 끊긴 경우 대비)
     var list = await self.clients.matchAll({ type:'window', includeUncontrolled:true });
-    list.forEach(function(c){ try{ c.postMessage({ type:'call', payload:d }); }catch(_){} });
+    if(d.kind !== 'cc_req') list.forEach(function(c){ try{ c.postMessage({ type:'call', payload:d }); }catch(_){} });   // 콜센터 손님 요청은 음성 안내 없이 알림만
     // iOS는 푸시마다 알림 표시가 필수라서 항상 표시
     await self.registration.showNotification(title, {
       body: body,
