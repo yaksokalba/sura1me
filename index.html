@@ -961,9 +961,6 @@ function ccDraw(){
       var d = new Date(m.created_at);
       var box = el('div'); box.style.cssText = 'border:2px solid #2c2c32;border-radius:12px;padding:8px 12px;margin:6px 0;background:#1c1c21;font-size:15px;line-height:1.4;word-break:break-all';
       box.appendChild(el('div', null, hhmm(d.getTime()) + ' · ' + String(m.text).replace(/^\[투숙객 (요청|AI|음성)\] ?/, function(x, k){ return k === 'AI' ? '🤖 ' : k === '음성' ? '🎙 ' : ''; }) + (m.acked_by ? '  ✔ ' + m.acked_by : '')));
-      var rtb = el('button','chip','✍ 문자로 답하기'); rtb.style.cssText = 'margin-top:6px';
-      rtb.onclick = function(){ replyText(rtb, String(m.text).replace(/^\[투숙객 (요청|AI|음성)\] ?/, ''), '카운터'); };
-      box.appendChild(rtb);
       p.appendChild(box);
     });
   }
