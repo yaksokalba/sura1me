@@ -142,7 +142,11 @@ else if (ret === 'po2' || ret === 'po1') load(function () {
   if (q.get('code') || q.get('imp_success') === 'false' || q.get('error_msg')) { showState('ready', null, '결제가 완료되지 않았어요. 다시 시도해 주세요.'); history.replaceState(null, '', selfUrl('')); }
   else confirmPay({});
 });
-else if (ret === 'fail') load(function () { showState('ready', null, '결제가 취소됐거나 실패했어요. 다시 시도해 주세요.'); history.replaceState(null, '', selfUrl('')); });
+else if (ret === 'fail') load(function () {
+  var fc = (q.get('code') || '').slice(0, 60), fm = (q.get('message') || '').slice(0, 160);
+  var why = fc === 'PAY_PROCESS_CANCELED' || fc === 'USER_CANCEL' ? '결제를 취소하셨어요. 다시 시도해 주세요.' : '결제가 완료되지 않았어요. 다시 시도해 주세요.' + (fc || fm ? ' (' + [fc, fm].filter(Boolean).join(' · ') + ')' : '');
+  showState('ready', null, why); history.replaceState(null, '', selfUrl(''));
+});
 else load();
 </script>
 </body>
