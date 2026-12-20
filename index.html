@@ -542,17 +542,6 @@ function replyText(btn, ctxText, by){
   var t = prompt('답할 말을 입력하세요 (90자 이내)');
   if(t) sendReply(btn, ctxText, by, t);
 }
-function replyVoice(btn, ctxText, by){
-  if(ccRec){ ccStop(); return; }
-  var old = btn.textContent;
-  btn.textContent = '🎙 듣는 중… 다 말했으면 누르세요';
-  ccListen('ko', function(){}, function(txt, unsup){
-    btn.textContent = old;
-    if(unsup || (!String(txt || '').trim() && isIOS())){ txt = prompt('답할 말을 입력하세요') || ''; }   // 아이폰 홈 화면 앱은 음성 인식이 안 될 수 있어 글자 입력으로 대신
-    if(!String(txt || '').trim()){ toast('들리지 않았습니다 – 다시 눌러 말씀해주세요'); return; }
-    sendReply(btn, ctxText, by, txt);
-  });
-}
 /* ===== 직원이 이어폰에 말한 내용 (카운터 화면에 확인 누를 때까지 표시) ===== */
 var msgSeen = {};
 function onMsg(p){
@@ -583,11 +572,9 @@ function onMsg(p){
   tx.appendChild(el('span', 'tm', hhmm(p.ts || Date.now())));
   var ok = el('button', null, '확인');
   ok.onclick = function(){ if(row.parentNode) row.parentNode.removeChild(row); };
-  var rp = el('button', null, '🎙 답하기');
-  rp.onclick = function(){ replyVoice(rp, by + ' ' + shown, '카운터'); };
   var rt = el('button', null, '✍ 문자로 답하기');
   rt.onclick = function(){ replyText(rt, by + ' ' + shown, '카운터'); };
-  row.appendChild(tx); row.appendChild(rp); row.appendChild(rt); row.appendChild(ok);
+  row.appendChild(tx); row.appendChild(rt); row.appendChild(ok);
   box.appendChild(row);
   while(box.children.length > 5) box.removeChild(box.firstChild);   // 너무 많이 쌓이면 오래된 것부터 지움
   msgTone();
@@ -974,10 +961,7 @@ function ccDraw(){
       var d = new Date(m.created_at);
       var box = el('div'); box.style.cssText = 'border:2px solid #2c2c32;border-radius:12px;padding:8px 12px;margin:6px 0;background:#1c1c21;font-size:15px;line-height:1.4;word-break:break-all';
       box.appendChild(el('div', null, hhmm(d.getTime()) + ' · ' + String(m.text).replace(/^\[투숙객 (요청|AI|음성)\] ?/, function(x, k){ return k === 'AI' ? '🤖 ' : k === '음성' ? '🎙 ' : ''; }) + (m.acked_by ? '  ✔ ' + m.acked_by : '')));
-      var rpb = el('button','chip','🎙 음성으로 답하기'); rpb.style.marginTop = '6px';
-      rpb.onclick = function(){ replyVoice(rpb, String(m.text).replace(/^\[투숙객 (요청|AI|음성)\] ?/, ''), '카운터'); };
-      box.appendChild(rpb);
-      var rtb = el('button','chip','✍ 문자로 답하기'); rtb.style.cssText = 'margin-top:6px;margin-left:6px';
+      var rtb = el('button','chip','✍ 문자로 답하기'); rtb.style.cssText = 'margin-top:6px';
       rtb.onclick = function(){ replyText(rtb, String(m.text).replace(/^\[투숙객 (요청|AI|음성)\] ?/, ''), '카운터'); };
       box.appendChild(rtb);
       p.appendChild(box);
@@ -2316,10 +2300,9 @@ function renderStaff(){
   wrap.appendChild(el('p','hint', pushStatusText()));
   recentMsgs.forEach(function(m){
     var mi = el('div','item'); mi.appendChild(el('div','t', m.by + ': ' + m.text)); mi.appendChild(el('div','s', hhmm(m.ts)));
-    var mr = el('div','row'); var mb = el('button','go','🎙 답하기');
-    mb.onclick = function(){ replyVoice(mb, m.by + ' ' + m.text, myName || '직원'); };
-    var mt = el('button',null,'✍ 문자로 답하기'); mt.onclick = function(){ replyText(mt, m.by + ' ' + m.text, myName || '직원'); };
-    mr.appendChild(mb); mr.appendChild(mt); mi.appendChild(mr); wrap.appendChild(mi);
+    var mr = el('div','row');
+    var mt = el('button','go','✍ 문자로 답하기'); mt.onclick = function(){ replyText(mt, m.by + ' ' + m.text, myName || '직원'); };
+    mr.appendChild(mt); mi.appendChild(mr); wrap.appendChild(mi);
   });
   if(!calls.length){
     wrap.appendChild(el('div','empty','아직 호출이 없습니다'));
