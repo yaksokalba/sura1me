@@ -526,6 +526,22 @@ function onAck(p){
 /* ===== 음성으로 답하기 (직원끼리만: 말하면 글자로 바뀌어 카운터·직원 폰에 무전으로 전달) ===== */
 var selfSay = { text:'', at:0 };
 var recentMsgs = [];      // 직원 웹 화면에 보여 줄 최근 무전 (최대 3건)
+function sendReply(btn, ctxText, by, txt){
+  txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  if(!txt){ toast('보낼 내용이 없습니다'); return; }
+  var c = String(ctxText || '').replace(/\s+/g, ' ').trim();
+  var full = ('↩ ' + (c ? c.slice(0, 16) + (c.length > 16 ? '…' : '') + ' → ' : '') + txt).slice(0, 120);
+  selfSay = { text:full, at:Date.now() };
+  btn.disabled = true;
+  api({ action:'msg', by:by, text:full, lang:'ko', cid:myCid }).then(function(r){
+    btn.disabled = false;
+    toast(r.status === 200 ? '✔ 답을 보냈습니다: ' + txt : '보내지 못했습니다 – 다시 시도해주세요');
+  });
+}
+function replyText(btn, ctxText, by){
+  var t = prompt('답할 말을 입력하세요 (90자 이내)');
+  if(t) sendReply(btn, ctxText, by, t);
+}
 function replyVoice(btn, ctxText, by){
   if(ccRec){ ccStop(); return; }
   var old = btn.textContent;
@@ -533,16 +549,8 @@ function replyVoice(btn, ctxText, by){
   ccListen('ko', function(){}, function(txt, unsup){
     btn.textContent = old;
     if(unsup || (!String(txt || '').trim() && isIOS())){ txt = prompt('답할 말을 입력하세요') || ''; }   // 아이폰 홈 화면 앱은 음성 인식이 안 될 수 있어 글자 입력으로 대신
-    txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 90);
-    if(!txt){ toast('들리지 않았습니다 – 다시 눌러 말씀해주세요'); return; }
-    var c = String(ctxText || '').replace(/\s+/g, ' ').trim();
-    var full = ('↩ ' + (c ? c.slice(0, 16) + (c.length > 16 ? '…' : '') + ' → ' : '') + txt).slice(0, 120);
-    selfSay = { text:full, at:Date.now() };
-    btn.disabled = true;
-    api({ action:'msg', by:by, text:full, lang:'ko', cid:myCid }).then(function(r){
-      btn.disabled = false;
-      toast(r.status === 200 ? '✔ 답을 보냈습니다: ' + txt : '보내지 못했습니다 – 다시 시도해주세요');
-    });
+    if(!String(txt || '').trim()){ toast('들리지 않았습니다 – 다시 눌러 말씀해주세요'); return; }
+    sendReply(btn, ctxText, by, txt);
   });
 }
 /* ===== 직원이 이어폰에 말한 내용 (카운터 화면에 확인 누를 때까지 표시) ===== */
@@ -577,7 +585,9 @@ function onMsg(p){
   ok.onclick = function(){ if(row.parentNode) row.parentNode.removeChild(row); };
   var rp = el('button', null, '🎙 답하기');
   rp.onclick = function(){ replyVoice(rp, by + ' ' + shown, '카운터'); };
-  row.appendChild(tx); row.appendChild(rp); row.appendChild(ok);
+  var rt = el('button', null, '✍ 문자로 답하기');
+  rt.onclick = function(){ replyText(rt, by + ' ' + shown, '카운터'); };
+  row.appendChild(tx); row.appendChild(rp); row.appendChild(rt); row.appendChild(ok);
   box.appendChild(row);
   while(box.children.length > 5) box.removeChild(box.firstChild);   // 너무 많이 쌓이면 오래된 것부터 지움
   msgTone();
@@ -967,6 +977,9 @@ function ccDraw(){
       var rpb = el('button','chip','🎙 음성으로 답하기'); rpb.style.marginTop = '6px';
       rpb.onclick = function(){ replyVoice(rpb, String(m.text).replace(/^\[투숙객 (요청|AI|음성)\] ?/, ''), '카운터'); };
       box.appendChild(rpb);
+      var rtb = el('button','chip','✍ 문자로 답하기'); rtb.style.cssText = 'margin-top:6px;margin-left:6px';
+      rtb.onclick = function(){ replyText(rtb, String(m.text).replace(/^\[투숙객 (요청|AI|음성)\] ?/, ''), '카운터'); };
+      box.appendChild(rtb);
       p.appendChild(box);
     });
   }
@@ -2305,7 +2318,8 @@ function renderStaff(){
     var mi = el('div','item'); mi.appendChild(el('div','t', m.by + ': ' + m.text)); mi.appendChild(el('div','s', hhmm(m.ts)));
     var mr = el('div','row'); var mb = el('button','go','🎙 답하기');
     mb.onclick = function(){ replyVoice(mb, m.by + ' ' + m.text, myName || '직원'); };
-    mr.appendChild(mb); mi.appendChild(mr); wrap.appendChild(mi);
+    var mt = el('button',null,'✍ 문자로 답하기'); mt.onclick = function(){ replyText(mt, m.by + ' ' + m.text, myName || '직원'); };
+    mr.appendChild(mb); mr.appendChild(mt); mi.appendChild(mr); wrap.appendChild(mi);
   });
   if(!calls.length){
     wrap.appendChild(el('div','empty','아직 호출이 없습니다'));
