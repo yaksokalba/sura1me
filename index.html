@@ -1509,7 +1509,7 @@ function calDraw(main){
     C.pending.forEach(function(q){ h += '<div class="calline"><span>' + calEsc(calRname(q.room_id)) + ' · ' + calEsc(q.guest_name) + '님 · ' + q.checkin.slice(5).replace('-', '/') + ' ' + q.nights + '박</span><button class="chip" data-pd="' + q.id + '" style="padding:5px 12px;font-size:13px">등록 완료</button></div>'; });
     h += '</div>';
   }
-  h += '<div class="calcard" id="calsum" style="position:sticky;top:0;z-index:5;margin-top:0"></div>';
+  h += '<div class="calcard" id="calsum" style="margin-top:0"></div>';
   h += '<div class="calrow" style="margin-bottom:6px"><div class="calrow" style="gap:6px"><button class="chip" id="calpm">◀</button><b style="font-size:18px;min-width:104px;text-align:center">' + y + '년 ' + m + '월</b><button class="chip" id="calnm">▶</button></div><button class="chip sel" id="calmb">한 달 전체 합계</button></div>';
   h += '<div class="calmut" style="font-size:12px;margin-bottom:6px">날짜를 누르거나 시작일에서 끝일까지 드래그 · 칸 아래 숫자는 그날 총금액(만원)</div><div id="calgrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;touch-action:none;user-select:none;-webkit-user-select:none">';
   ['일','월','화','수','목','금','토'].forEach(function(w, i){ h += '<div style="text-align:center;font-size:12px;color:' + (i === 0 ? '#ff8a80' : '#9a9aa3') + '">' + w + '</div>'; });
