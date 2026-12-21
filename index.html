@@ -121,6 +121,7 @@
   <span class="dot" id="dot" title="연결 상태"></span>
   <button class="gear" id="ccb" hidden>콜센터</button>
   <button class="gear" id="rmb" hidden>객실</button>
+  <button class="gear" id="calb" hidden>예약</button>
   <button class="gear" id="admin" hidden>관리</button>
   <button class="gear" id="gear" hidden>설정</button>
 </header>
@@ -738,12 +739,12 @@ var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, ccS
 var rmView = false, rmData = null, rmSel = 0, rmQr = 0;
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
-var CC_EDIT = { kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
+var CC_EDIT = { cal_list:1, cal_save:1, cal_cancel:1, cal_pms_done:1, cal_catalog:1, kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
 function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
 function ccReady(){ return !!(ccPw || ccDevTok()); }
 function ccPostRaw(body){
   body.code = code; var d = ccDevTok(); if(d) body.dev = d; if(ccPw) body.admin = ccPw;
-  return fetch(SUPABASE_URL + '/functions/v1/' + ((body.action === 'seen' || body.action === 'kick') ? 'cc-staff' : String(body.action).indexOf('rm_') === 0 ? 'clean' : 'cc-api'), { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
+  return fetch(SUPABASE_URL + '/functions/v1/' + (String(body.action).indexOf('cal_') === 0 ? 'cal-api' : (body.action === 'seen' || body.action === 'kick') ? 'cc-staff' : String(body.action).indexOf('rm_') === 0 ? 'clean' : 'cc-api'), { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); })
     .catch(function(){ return { status:0, data:{} }; });
 }
@@ -839,9 +840,9 @@ function ccLogin(){
   var bk = el('button','big alt','닫기'); bk.onclick = ccClose;
   p.appendChild(ok); p.appendChild(bk); main.appendChild(p);
 }
-function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
+function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; calView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
 function ccShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
 }
 
 /* 말하기 → 글자 (폰 브라우저의 음성 인식) */
@@ -884,6 +885,7 @@ function trSpeak(text, lang){
 function ccDraw(){
   if(!ccOpen || !ccReady() || qrOpen) return;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  if(calView){ calDraw(main); return; }
   if(rmView){ rmDraw(main); return; }
   if(trView){ trDraw(main); return; }
   if(recView){ recDraw(main); return; }
@@ -1226,7 +1228,7 @@ function trDraw(main){
 var RM_ST = { out:['퇴실','#d92d20','#fff'], cleaning:['청소중','#f5b700','#2b2100'], done:['청소완료','#12a150','#fff'], check:['객실체크','#7c3aed','#fff'], 'in':['입실확인','#ec4899','#fff'] };
 function cleanLink(tok){ return new URL('clean/', location.href.split('#')[0].split('?')[0]).href + '?c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(tok); }
 function rmShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = true; rmData = null; rmSel = 0; rmQr = 0;
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = true; calView = false; rmData = null; rmSel = 0; rmQr = 0;
   ccDraw(); rmLoad();
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; if(rmView) ccDraw(); } });
 }
@@ -1423,6 +1425,269 @@ function qrDraw(){
 setInterval(recCount, 60000); setTimeout(recCount, 3000);
 $('ccb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) ccShow(); else ccLogin(); };
 $('rmb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) rmShow(); else ccLogin(); };
+$('calb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) calShow(); else ccLogin(); };
+
+/* ===== 예약 달력 (카운터 '예약' 버튼 · 사장·관리자 전용): 날짜별 총금액 · 드래그 기간 합계 · 한 달 합계 · 카드/이체/현금 · 전화예약 수동 입력 ===== */
+var calView = false, C = { month:'', rooms:[], catalog:[], exPrice:null, resv:[], pending:[], today:'', A:0, B:0, MONTH:false, SEL:0, drag:false, loaded:false };
+var CAL_PAYS = [['card','카드','#2f6fed'],['bank','이체','#12a150'],['cash','현금','#d98a00'],['due','미결제','#d92d20'],['unset','수단 미지정','#8a8a94']];
+var CAL_SRC = { cc:'콜센터(AI)', manual:'전화·수동', pms:'PMS' };
+(function(){
+  var st = document.createElement('style');
+  st.textContent = '.calp input,.calp select,.calov input,.calov select{width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid #3a3a42;background:#202026;color:#fff}' +
+    '.calp input:disabled,.calov input:disabled,.calov select:disabled{opacity:.5}' +
+    '.calcard{background:#1c1c21;border:2px solid #2c2c32;border-radius:14px;padding:12px;margin:10px 0}' +
+    '.calrow{display:flex;justify-content:space-between;align-items:center;gap:8px}' +
+    '.calline{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #2c2c32;font-size:15px}' +
+    '.caltag{font-size:11px;padding:1px 7px;border-radius:8px;color:#fff;white-space:nowrap}' +
+    '.calcell{height:58px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid}' +
+    '.calcell span{line-height:1.1}' +
+    '.calmut{color:#9a9aa3}.calred{color:#ff8a80}' +
+    '.calov{position:fixed;left:0;right:0;top:0;bottom:0;z-index:9000;background:rgba(0,0,0,.7);overflow:auto;padding:14px}' +
+    '.calov>div{max-width:480px;margin:0 auto;background:#1c1c21;border:2px solid #3a3a42;border-radius:16px;padding:14px}' +
+    '.calwarn{background:#3a1a1a;color:#ff8a80;border-radius:10px;padding:8px 10px;font-size:14px;font-weight:700;margin-top:8px}' +
+    '.calnote{background:#33290f;color:#f5c453;border-radius:10px;padding:8px 10px;font-size:13px;margin:10px 0}';
+  document.head.appendChild(st);
+  window.addEventListener('pointerup', function(){ C.drag = false; var d = $('caldet'); if(d) d.style.minHeight = ''; });
+  window.addEventListener('pointercancel', function(){ C.drag = false; var d = $('caldet'); if(d) d.style.minHeight = ''; });
+})();
+function calEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function calWon(v){ return Math.round(v).toLocaleString('ko-KR') + '원'; }
+function calMan(v){ return v ? (Math.round(v / 10000) + '만') : '-'; }
+function calPad(n){ return (n < 10 ? '0' : '') + n; }
+function calAdd(d, n){ var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function calPm(c){ return CAL_PAYS.filter(function(x){ return x[0] === c; })[0] || CAL_PAYS[3]; }
+function calChip(c){ var x = calPm(c); return '<span class="caltag" style="background:' + x[2] + '">' + x[1] + '</span>'; }
+function calRoom(id){ return C.rooms.filter(function(r){ return r.id === id; })[0]; }
+function calRname(id){ var r = calRoom(id); return r ? r.name : '?'; }
+function calDs(d){ return C.month + '-' + calPad(d); }
+function calErr(r){
+  var j = r.data || {};
+  if(j.error === 'overlap'){ var w = j.with; return w ? ('같은 방에 날짜가 겹치는 예약이 있습니다: ' + w.name + '님 (' + w.checkin + '부터 ' + w.nights + '박, ' + (CAL_SRC[w.source] || '') + ')') : '같은 방에 날짜가 겹치는 예약이 있습니다.'; }
+  if(j.error === 'locked_source') return j.note;
+  if(j.error === 'bad_input') return '입력을 확인해 주세요. (이름, 방, 날짜, 금액)';
+  return '처리하지 못했습니다. 잠시 후 다시 시도해주세요.';
+}
+/* 금액: 객실은 박마다 나눠 그날에, 옵션·추가인원은 입실일에 넣음 → 기간 합계가 어긋나지 않음 */
+function calItems(r){
+  var a = [], base = Math.floor(r.room_amt / r.nights), rem = r.room_amt - base * r.nights;
+  for(var i = 0; i < r.nights; i++) a.push({ day:calAdd(r.checkin, i), amt:base + (i === 0 ? rem : 0), pay:r.room_pay });
+  (r.opts || []).forEach(function(o){ a.push({ day:r.checkin, amt:o.amt, pay:o.pay }); });
+  if(r.ex) a.push({ day:r.checkin, amt:r.ex_amt, pay:r.ex_pay });
+  return a;
+}
+function calBlank(){ return { card:0, bank:0, cash:0, unset:0, due:0, all:0 }; }
+function calAgg(d1, d2){ var t = calBlank(); C.resv.forEach(function(r){ calItems(r).forEach(function(i){ if(i.day >= d1 && i.day <= d2){ t.all += i.amt; t[i.pay] += i.amt; } }); }); return t; }
+function calAggR(r){ var t = calBlank(); calItems(r).forEach(function(i){ t.all += i.amt; t[i.pay] += i.amt; }); return t; }
+function calOcc(date){ return C.resv.filter(function(r){ return r.checkin <= date && calAdd(r.checkin, r.nights) > date; }); }
+
+function calShow(){
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = true; C.loaded = false;
+  ccDraw(); calLoad(null);
+}
+function calLoad(month){
+  ccPost({ action:'cal_list', month:month || undefined }).then(function(r){
+    if(!calView) return;
+    if(r.data && r.data.cancelled){ calView = false; ccShow(); return; }
+    if(r.status === 200 && r.data.ok){
+      var j = r.data; C.month = j.month; C.rooms = j.rooms; C.catalog = j.catalog; C.exPrice = j.ex_price; C.resv = j.resv; C.pending = j.pending; C.today = j.today; C.loaded = true;
+      var inM = C.today.slice(0, 7) === C.month; C.A = C.B = inM ? +C.today.slice(8) : 1; C.MONTH = false; C.SEL = 0;
+      ccDraw();
+    } else if(r.status === 403 || r.status === 429){ /* ccAuthFail 이 처리 */ }
+    else toast('불러오지 못했습니다 – 잠시 후 다시 시도해주세요');
+  });
+}
+function calShift(n){ var y = +C.month.slice(0, 4), m = +C.month.slice(5) - 1 + n, d = new Date(Date.UTC(y, m, 1)); C.loaded = false; ccDraw(); calLoad(d.getUTCFullYear() + '-' + calPad(d.getUTCMonth() + 1)); }
+
+function calDraw(main){
+  var p = el('div', 'panel calp');
+  p.appendChild(el('h2', null, '예약 현황'));
+  if(!C.loaded){ p.appendChild(el('p', 'hint', '불러오는 중...')); var b0 = el('button', 'big alt', '뒤로'); b0.onclick = function(){ calView = false; ccShow(); }; p.appendChild(b0); main.appendChild(p); return; }
+  var y = +C.month.slice(0, 4), m = +C.month.slice(5), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), N = C.rooms.length, h = '';
+  h += '<div class="calnote">정온PMS 연결 전이라 PMS 예약은 자동으로 들어오지 않습니다. 지금은 콜센터(AI) 예약과 직접 입력한 전화 예약이 보입니다.</div>';
+  if(C.pending.length){
+    h += '<div class="calcard" style="border-color:#d92d20"><div style="font-weight:800;color:#ff8a80">PMS에 아직 등록 안 한 전화 예약 ' + C.pending.length + '건</div><div class="calmut" style="font-size:13px;margin:2px 0 6px">정온PMS에 직접 등록한 뒤 "등록 완료"를 누르세요. 등록 전에는 이중 예약이 생길 수 있습니다.</div>';
+    C.pending.forEach(function(q){ h += '<div class="calline"><span>' + calEsc(calRname(q.room_id)) + ' · ' + calEsc(q.guest_name) + '님 · ' + q.checkin.slice(5).replace('-', '/') + ' ' + q.nights + '박</span><button class="chip" data-pd="' + q.id + '" style="padding:5px 12px;font-size:13px">등록 완료</button></div>'; });
+    h += '</div>';
+  }
+  h += '<div class="calcard" id="calsum" style="position:sticky;top:0;z-index:5;margin-top:0"></div>';
+  h += '<div class="calrow" style="margin-bottom:6px"><div class="calrow" style="gap:6px"><button class="chip" id="calpm">◀</button><b style="font-size:18px;min-width:104px;text-align:center">' + y + '년 ' + m + '월</b><button class="chip" id="calnm">▶</button></div><button class="chip sel" id="calmb">한 달 전체 합계</button></div>';
+  h += '<div class="calmut" style="font-size:12px;margin-bottom:6px">날짜를 누르거나 시작일에서 끝일까지 드래그 · 칸 아래 숫자는 그날 총금액(만원)</div><div id="calgrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;touch-action:none;user-select:none;-webkit-user-select:none">';
+  ['일','월','화','수','목','금','토'].forEach(function(w, i){ h += '<div style="text-align:center;font-size:12px;color:' + (i === 0 ? '#ff8a80' : '#9a9aa3') + '">' + w + '</div>'; });
+  for(var i = 0; i < first; i++) h += '<div></div>';
+  for(var d = 1; d <= days; d++){
+    var c = calOcc(calDs(d)).length, t = calAgg(calDs(d), calDs(d)).all, past = calDs(d) < C.today, today = calDs(d) === C.today;
+    var bg = c === 0 ? '#000' : (c >= N ? '#1d4ed8' : '#bfdbfe'), fg = c === 0 ? '#fff' : (c >= N ? '#fff' : '#111827'), bd = c === 0 ? '#6b7280' : '#1d4ed8';
+    h += '<div class="calcell" data-d="' + d + '" style="background:' + bg + ';color:' + fg + ';border-color:' + (today ? '#f5a623' : bd) + ';border-width:' + (today ? '3px' : '1px') + (past ? ';opacity:.65' : '') + '"><span style="font-size:13px">' + d + '</span><span style="font-size:12px;font-weight:800">' + c + '/' + N + '</span><span style="font-size:11px">' + calMan(t) + '</span></div>';
+  }
+  h += '</div><div class="calmut" style="font-size:12px;margin:8px 0">검정=빈 날 · 연한 파랑=일부 예약 · 진한 파랑=만실 · 주황 테두리=오늘</div><div class="calcard" id="caldet"></div>';
+  var box = el('div'); box.innerHTML = h; p.appendChild(box);
+  var row = el('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:6px';
+  var ba = el('button', 'big', '+ 전화예약 추가'); ba.style.cssText = 'margin-top:0;flex:2;padding:14px;font-size:17px'; ba.onclick = function(){ calForm(null); };
+  var bc = el('button', 'big alt', '옵션 가격'); bc.style.cssText = 'margin-top:0;flex:1;padding:14px;font-size:16px'; bc.onclick = calCfg;
+  row.appendChild(ba); row.appendChild(bc); p.appendChild(row);
+  var bk = el('button', 'big alt', '뒤로'); bk.onclick = function(){ calView = false; ccShow(); }; p.appendChild(bk);
+  main.appendChild(p);
+  $('calpm').onclick = function(){ calShift(-1); }; $('calnm').onclick = function(){ calShift(1); };
+  $('calmb').onclick = function(){ C.MONTH = true; C.SEL = 0; calPaint(); };
+  Array.prototype.forEach.call(p.querySelectorAll('[data-pd]'), function(b){ b.onclick = function(){ ccPost({ action:'cal_pms_done', id:+b.dataset.pd }).then(function(r){ if(r.status === 200 && r.data.ok) calLoad(C.month); else toast(calErr(r)); }); }; });
+  var g = $('calgrid');
+  function dayAt(e){ var x = document.elementFromPoint(e.clientX, e.clientY), c = x && x.closest ? x.closest('[data-d]') : null; return c ? +c.dataset.d : 0; }
+  g.onpointerdown = function(e){ var d = dayAt(e); if(!d) return; var dt = $('caldet'); dt.style.minHeight = dt.offsetHeight + 'px'; C.drag = true; C.MONTH = false; C.A = C.B = d; C.SEL = 0; calPaint(); };
+  g.onpointermove = function(e){ if(!C.drag) return; var d = dayAt(e); if(d && d !== C.B){ C.B = d; calPaint(); } };
+  calPaint();
+}
+function calLabel(){ if(C.MONTH) return (+C.month.slice(5)) + '월 전체'; var a = Math.min(C.A, C.B), b = Math.max(C.A, C.B), m = +C.month.slice(5); return a === b ? m + '월 ' + a + '일' : m + '월 ' + a + '일 ~ ' + b + '일 (' + (b - a + 1) + '일간)'; }
+function calPaint(){
+  var sum = $('calsum'); if(!sum) return;
+  var days = new Date(Date.UTC(+C.month.slice(0, 4), +C.month.slice(5), 0)).getUTCDate(), a = C.MONTH ? 1 : Math.min(C.A, C.B), b = C.MONTH ? days : Math.max(C.A, C.B), t = calAgg(calDs(a), calDs(b));
+  Array.prototype.forEach.call(document.querySelectorAll('#calgrid [data-d]'), function(x){ var d = +x.dataset.d, sel = !C.MONTH && d >= a && d <= b; x.style.outline = sel ? '3px solid #f5a623' : 'none'; x.style.outlineOffset = '-3px'; });
+  var bar = '<div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#2c2c32;margin:8px 0">';
+  CAL_PAYS.forEach(function(q){ if(t.all && t[q[0]]) bar += '<div style="width:' + (t[q[0]] / t.all * 100) + '%;background:' + q[2] + '"></div>'; }); bar += '</div>';
+  var h = '<div class="calmut" style="font-size:13px">' + calLabel() + ' · 총금액</div><div style="font-size:28px;font-weight:800;margin-top:2px">' + calWon(t.all) + '</div>' + bar;
+  ['card', 'bank', 'cash'].forEach(function(k){ var q = calPm(k); h += '<div class="calrow" style="padding:3px 0;font-size:16px"><span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:' + q[2] + ';margin-right:7px"></span>' + q[1] + '</span><span><span class="calmut" style="font-size:12px;margin-right:6px">' + (t.all ? Math.round(t[k] / t.all * 100) : 0) + '%</span>' + calWon(t[k]) + '</span></div>'; });
+  h += '<div class="calrow" style="padding:3px 0;font-size:15px;' + (t.unset ? '' : 'color:#6d6d76') + '"><span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#8a8a94;margin-right:7px"></span>결제됨 · 수단 미지정</span><span>' + calWon(t.unset) + '</span></div>';
+  h += '<div class="calrow" style="margin-top:6px;padding:7px 9px;border-radius:8px;background:#3a1a1a;color:#ff8a80;font-weight:800"><span>미결제 (결제할 금액)</span><span>' + calWon(t.due) + '</span></div>';
+  sum.innerHTML = h; calDetail(a, b);
+}
+function calDetail(a, b){
+  var box = $('caldet'); if(!box) return;
+  if(C.MONTH || a !== b){ box.innerHTML = '<div class="calmut">하루만 누르면 동별 내역이 나오고, 손님 이름을 누르면 옵션·결제·이불 세트가 펼쳐집니다.</div>'; return; }
+  var date = calDs(a), o = calOcc(date).sort(function(x, y){ return x.room_id - y.room_id; }), N = C.rooms.length, beds = 0;
+  o.forEach(function(r){ beds += r.ex; });
+  var h = '<div style="font-weight:800;font-size:17px">' + (+C.month.slice(5)) + '월 ' + a + '일 · ' + o.length + '/' + N + '동 예약</div><div class="calmut" style="font-size:13px;margin:2px 0 6px">이불 세트 총 ' + beds + '벌 (추가인원 1명당 1벌)</div>';
+  o.forEach(function(r){
+    var dt = 0, pays = {}; calItems(r).filter(function(i){ return i.day === date; }).forEach(function(i){ dt += i.amt; pays[i.pay] = 1; });
+    var open = C.SEL === r.id;
+    h += '<div style="border-top:1px solid #2c2c32"><div data-r="' + r.id + '" class="calrow" style="padding:11px 4px;cursor:pointer;background:' + (open ? '#26324d' : 'transparent') + '"><b style="font-size:16px">' + calEsc(calRname(r.room_id)) + '</b><span style="flex:1;color:#8ab4ff;font-weight:700;text-decoration:underline;font-size:16px">' + calEsc(r.guest_name || '(이름 없음)') + '님 · ' + r.nights + '박</span><span style="display:flex;gap:3px">' + Object.keys(pays).map(calChip).join('') + '</span><span style="min-width:60px;text-align:right">' + calMan(dt) + '</span></div>';
+    if(open) h += calGuest(r);
+    h += '</div>';
+  });
+  var used = {}; o.forEach(function(r){ used[r.room_id] = 1; });
+  var free = C.rooms.filter(function(r){ return !used[r.id]; }).map(function(r){ return calEsc(r.name); });
+  h += '<div class="calmut" style="font-size:13px;border-top:1px solid #2c2c32;padding-top:8px">빈 방 ' + free.length + '동' + (free.length ? ': ' + free.join(', ') : '') + '</div>';
+  box.innerHTML = h;
+  Array.prototype.forEach.call(box.querySelectorAll('[data-r]'), function(x){ x.onclick = function(){ var id = +x.dataset.r; C.SEL = C.SEL === id ? 0 : id; calDetail(a, b); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-edit]'), function(x){ x.onclick = function(){ calForm(C.resv.filter(function(r){ return r.id === +x.dataset.edit; })[0]); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function(x){ x.onclick = function(){ calDel(+x.dataset.del); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-pms]'), function(x){ x.onclick = function(){ ccPost({ action:'cal_pms_done', id:+x.dataset.pms, done:x.dataset.v === '1' }).then(function(r){ if(r.status === 200 && r.data.ok) calLoad(C.month); else toast(calErr(r)); }); }; });
+}
+function calGuest(r){
+  var t = calAggR(r), h = '<div style="margin:0 0 10px;padding:10px;background:#17171a;border-radius:10px">';
+  h += '<div class="calrow" style="margin-bottom:6px"><span class="caltag" style="background:' + (r.source === 'manual' ? '#d98a00' : '#6b7280') + '">' + (CAL_SRC[r.source] || '') + '</span><span class="calmut" style="font-size:13px">' + r.checkin.slice(5).replace('-', '/') + ' 입실 · ' + r.nights + '박</span></div>';
+  h += '<div class="calline"><span>객실 ' + r.nights + '박 ' + calChip(r.room_pay) + '</span><span>' + calWon(r.room_amt) + '</span></div>';
+  (r.opts || []).forEach(function(o){ h += '<div class="calline"><span>' + calEsc(o.name) + (o.qty > 1 ? ' × ' + o.qty : '') + ' ' + calChip(o.pay) + '</span><span>' + calWon(o.amt) + '</span></div>'; });
+  if(r.ex) h += '<div class="calline"><span>추가인원 ' + r.ex + '명 ' + calChip(r.ex_pay) + '</span><span>' + calWon(r.ex_amt) + '</span></div>';
+  h += '<div class="calrow" style="margin-top:8px;padding:7px 9px;border-radius:8px;background:#33290f;color:#f5c453;font-weight:800"><span>이불 세트 준비</span><span>' + r.ex + '벌 <span style="font-weight:400">(추가인원 ' + r.ex + '명)</span></span></div>';
+  h += '<div class="calrow" style="margin-top:8px"><b>이 방 총금액</b><b style="font-size:19px">' + calWon(t.all) + '</b></div>';
+  ['card', 'bank', 'cash', 'unset'].forEach(function(k){ if(t[k]) h += '<div class="calrow calmut" style="font-size:14px"><span>' + calPm(k)[1] + (k === 'unset' ? ' (결제됨)' : ' 결제') + '</span><span>' + calWon(t[k]) + '</span></div>'; });
+  h += '<div class="calrow" style="font-size:14px;' + (t.due ? 'color:#ff8a80;font-weight:800' : 'color:#9a9aa3') + '"><span>결제할 금액</span><span>' + calWon(t.due) + '</span></div>';
+  if(r.memo) h += '<div class="calmut" style="font-size:13px;margin-top:6px">메모: ' + calEsc(r.memo) + '</div>';
+  if(r.source === 'manual') h += '<div class="calrow" style="margin-top:8px;font-size:14px"><span style="' + (r.pms_state === 'done' ? 'color:#5be08f' : 'color:#ff8a80;font-weight:800') + '">' + (r.pms_state === 'done' ? 'PMS 등록됨' : 'PMS 등록 필요') + '</span><button class="chip" data-pms="' + r.id + '" data-v="' + (r.pms_state === 'done' ? '0' : '1') + '" style="padding:5px 12px;font-size:13px">' + (r.pms_state === 'done' ? '되돌리기' : '등록 완료') + '</button></div>';
+  h += '<div class="calrow" style="margin-top:10px;gap:8px"><button class="chip" data-edit="' + r.id + '" style="flex:1">' + (r.source === 'manual' ? '수정' : '옵션·결제 추가') + '</button>' + (r.source === 'manual' ? '<button class="chip" data-del="' + r.id + '" style="color:#ff8a80">삭제</button>' : '') + '</div></div>';
+  return h;
+}
+function calDel(id){
+  var r = C.resv.filter(function(x){ return x.id === id; })[0]; if(!r) return;
+  if(!confirm(calRname(r.room_id) + ' ' + r.guest_name + '님 예약을 삭제할까요?' + (r.pms_state === 'done' ? '\n정온PMS에 올려 둔 예약이면 PMS에서도 따로 취소해야 합니다.' : ''))) return;
+  ccPost({ action:'cal_cancel', id:id }).then(function(q){ if(q.status === 200 && q.data.ok){ if(q.data.pms_cancel_needed) alert('PMS에도 등록해 둔 예약이었습니다. 정온PMS에서도 취소해 주세요.'); calLoad(C.month); } else toast(calErr(q)); });
+}
+
+/* ---- 전화예약 입력·수정 (옵션·객실·추가인원마다 결제수단을 따로 고름) ---- */
+var CF = null, calOv = null;
+function calSeg(cur, cb, withUnset){
+  var d = el('div'), list = CAL_PAYS.filter(function(p){ return p[0] !== 'unset' || withUnset; });
+  d.style.cssText = 'display:grid;gap:5px;grid-template-columns:repeat(' + list.length + ',minmax(0,1fr))';
+  list.forEach(function(p){ var on = cur === p[0], b = el('button', null, p[1]); b.style.cssText = 'padding:10px 2px;font-size:14px;border-radius:10px;border:2px solid ' + (on ? p[2] : '#3a3a42') + ';background:' + (on ? p[2] : '#23232a') + ';color:#fff;font-weight:' + (on ? '800' : '500'); b.onclick = function(){ cb(p[0]); }; d.appendChild(b); });
+  return d;
+}
+function calExUnit(){ var r = calRoom(CF.room_id); return C.exPrice != null ? C.exPrice : ((r && r.extra_person) || 0); }
+function calClose(){ if(calOv){ calOv.remove(); calOv = null; } CF = null; }
+function calForm(r){
+  var d0 = C.today.slice(0, 7) === C.month ? calDs(Math.min(C.A || 1, C.B || 1)) : C.month + '-01';
+  if(r) CF = { id:r.id, src:r.source, room_id:r.room_id, checkin:r.checkin, nights:r.nights, name:r.guest_name, room_amt:r.room_amt, touched:true, room_pay:r.room_pay, ex:r.ex, ex_unit:r.ex ? Math.round(r.ex_amt / r.ex) : 0, ex_pay:r.ex_pay, memo:r.memo || '',
+    opts:(r.opts || []).map(function(o){ return { k:o.k, name:o.name, qty:o.qty, unit:Math.round(o.amt / Math.max(1, o.qty)), amt:o.amt, pay:o.pay }; }) };
+  else { var rm = C.rooms[0]; CF = { id:null, src:'manual', room_id:rm ? rm.id : 0, checkin:d0, nights:1, name:'', room_amt:rm ? rm.price : 0, touched:false, room_pay:'cash', opts:[], ex:0, ex_unit:0, ex_pay:'cash', memo:'' }; CF.ex_unit = calExUnit(); }
+  if(CF.id && !CF.ex_unit) CF.ex_unit = calExUnit();
+  if(calOv) calOv.remove(); calOv = el('div', 'calov'); document.body.appendChild(calOv); calFormDraw();
+}
+function calSync(){ if($('calf_r')){ CF.room_id = +$('calf_r').value; CF.checkin = $('calf_d').value || CF.checkin; CF.nights = +$('calf_k').value; CF.name = $('calf_n').value; CF.memo = $('calf_m').value; } }
+function calFormTotals(){ var t = calBlank(); t[CF.room_pay] += CF.room_amt; t.all += CF.room_amt; CF.opts.forEach(function(o){ t[o.pay] += o.amt; t.all += o.amt; }); if(CF.ex){ var a = CF.ex * CF.ex_unit; t[CF.ex_pay] += a; t.all += a; } return t; }
+function calFormCalc(){
+  var t = calFormTotals(), h = '<div class="calrow"><b>이 방 총금액</b><b style="font-size:19px">' + calWon(t.all) + '</b></div>';
+  ['card', 'bank', 'cash', 'unset'].forEach(function(k){ if(t[k]) h += '<div class="calrow calmut" style="font-size:14px"><span>' + calPm(k)[1] + '</span><span>' + calWon(t[k]) + '</span></div>'; });
+  h += '<div class="calrow" style="font-size:14px;' + (t.due ? 'color:#ff8a80;font-weight:800' : 'color:#9a9aa3') + '"><span>결제할 금액</span><span>' + calWon(t.due) + '</span></div><div class="calmut" style="font-size:13px;margin-top:2px">이불 세트 ' + CF.ex + '벌 준비</div>';
+  $('calf_c').innerHTML = h;
+  var w = '';
+  if(CF.src === 'manual'){ var end = calAdd(CF.checkin, CF.nights), hit = C.resv.filter(function(r){ return r.id !== CF.id && r.room_id === CF.room_id && r.checkin < end && calAdd(r.checkin, r.nights) > CF.checkin; })[0]; if(hit) w = '<div class="calwarn">' + calEsc(calRname(CF.room_id)) + '은 ' + calEsc(hit.guest_name) + '님 예약(' + hit.checkin + '부터 ' + hit.nights + '박)과 날짜가 겹칩니다. 저장되지 않습니다.</div>'; }
+  $('calf_w').innerHTML = w;
+}
+function calFormDraw(){
+  var locked = CF.src !== 'manual', h = '<div style="font-size:19px;font-weight:800;margin-bottom:8px">' + (CF.id ? (locked ? '옵션·결제 추가 (' + calEsc(CAL_SRC[CF.src]) + ' 예약)' : '전화예약 수정') : '전화예약 추가') + '</div>';
+  if(locked) h += '<div class="calnote" style="margin-top:0">방·날짜·이름·객실 요금은 콜센터/PMS에서 온 값이라 여기서 고칠 수 없습니다. 옵션과 결제수단은 추가·변경할 수 있습니다.</div>';
+  h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label style="margin-top:0">동</label><select id="calf_r"' + (locked ? ' disabled' : '') + '>' + C.rooms.map(function(r){ return '<option value="' + r.id + '"' + (r.id === CF.room_id ? ' selected' : '') + '>' + calEsc(r.name) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label style="margin-top:0">입실일</label><input id="calf_d" type="date" value="' + CF.checkin + '"' + (locked ? ' disabled' : '') + '></div>' +
+    '<div><label>예약자 이름</label><input id="calf_n" type="text" maxlength="30" value="' + calEsc(CF.name) + '"' + (locked ? ' disabled' : '') + '></div>' +
+    '<div><label>박수</label><select id="calf_k"' + (locked ? ' disabled' : '') + '>' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14].map(function(n){ return '<option' + (n === CF.nights ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div></div>';
+  h += '<label>객실 요금 (총액, 원)</label><input id="calf_a" type="number" inputmode="numeric" min="0" value="' + CF.room_amt + '"' + (locked ? ' disabled' : '') + '><label>객실 결제수단</label><div id="calf_rp"></div>';
+  h += '<label>옵션 (눌러서 추가 · 결제수단은 옵션마다 따로)</label><div id="calf_o" style="display:flex;flex-wrap:wrap;gap:6px"></div><div id="calf_or"></div>';
+  h += '<div class="calrow" style="margin-top:14px"><span class="calmut">추가인원 (이불 세트 자동)</span><span class="calrow" style="gap:8px"><button class="chip" id="calf_xm" style="width:44px;padding:8px 0">-</button><b id="calf_xv" style="min-width:40px;text-align:center;font-size:17px">' + CF.ex + '명</b><button class="chip" id="calf_xp" style="width:44px;padding:8px 0">+</button></span></div><div id="calf_xr"></div>';
+  h += '<label>메모</label><input id="calf_m" type="text" maxlength="200" value="' + calEsc(CF.memo) + '"><div class="calcard" id="calf_c"></div><div id="calf_w"></div>';
+  h += '<div class="calrow" style="gap:8px;margin-top:12px"><button class="big alt" id="calf_x" style="margin-top:0;flex:1;padding:14px;font-size:17px">취소</button><button class="big" id="calf_s" style="margin-top:0;flex:1;padding:14px;font-size:17px">저장</button></div>';
+  calOv.innerHTML = '<div>' + h + '</div>';
+  $('calf_rp').appendChild(calSeg(CF.room_pay, function(v){ calSync(); CF.room_pay = v; calFormDraw(); }, CF.room_pay === 'unset'));
+  var fo = $('calf_o');
+  C.catalog.forEach(function(c){ var on = CF.opts.some(function(o){ return o.k === c.k; }), b = el('button', null, (on ? '✓ ' : '') + c.name + ' ' + calWon(c.price)); b.style.cssText = 'border-radius:999px;font-size:14px;padding:9px 12px;font-weight:700;border:2px solid ' + (on ? '#2f6fed' : '#3a3a42') + ';background:' + (on ? '#26324d' : '#23232a') + ';color:#fff'; b.onclick = function(){ calSync(); if(on) CF.opts = CF.opts.filter(function(o){ return o.k !== c.k; }); else CF.opts.push({ k:c.k, name:c.name, qty:1, unit:c.price, amt:c.price, pay:'cash' }); calFormDraw(); }; fo.appendChild(b); });
+  CF.opts.forEach(function(o){
+    var w = el('div'); w.style.cssText = 'margin-top:8px;padding:10px;border-radius:10px;background:#17171a';
+    w.innerHTML = '<div class="calrow" style="margin-bottom:8px"><b>' + calEsc(o.name) + '</b><span class="calrow" style="gap:6px"><button class="chip" data-q="-1" style="width:38px;padding:6px 0">-</button><b>' + o.qty + '</b><button class="chip" data-q="1" style="width:38px;padding:6px 0">+</button><input data-a type="number" inputmode="numeric" min="0" value="' + o.amt + '" style="width:100px"></span></div>';
+    w.appendChild(calSeg(o.pay, function(v){ calSync(); o.pay = v; calFormDraw(); }, o.pay === 'unset'));
+    Array.prototype.forEach.call(w.querySelectorAll('[data-q]'), function(bt){ bt.onclick = function(){ calSync(); var old = o.qty; o.qty = Math.max(1, Math.min(9, o.qty + (+bt.dataset.q))); if(o.unit == null) o.unit = Math.round(o.amt / Math.max(1, old)); o.amt = Math.round(o.unit * o.qty); calFormDraw(); }; });
+    w.querySelector('[data-a]').oninput = function(e){ o.amt = Math.max(0, +e.target.value || 0); o.unit = Math.round(o.amt / o.qty); calFormCalc(); };
+    $('calf_or').appendChild(w);
+  });
+  if(CF.ex){ var xw = el('div'); xw.style.cssText = 'margin-top:8px;padding:10px;border-radius:10px;background:#17171a'; xw.innerHTML = '<div class="calrow" style="margin-bottom:8px"><b>추가인원 1명당</b><input id="calf_xu" type="number" inputmode="numeric" min="0" value="' + CF.ex_unit + '" style="width:120px"></div>'; xw.appendChild(calSeg(CF.ex_pay, function(v){ calSync(); CF.ex_pay = v; calFormDraw(); }, CF.ex_pay === 'unset')); $('calf_xr').appendChild(xw); $('calf_xu').oninput = function(e){ CF.ex_unit = Math.max(0, +e.target.value || 0); calFormCalc(); }; }
+  $('calf_xm').onclick = function(){ calSync(); CF.ex = Math.max(0, CF.ex - 1); if(CF.ex && !CF.ex_unit) CF.ex_unit = calExUnit(); calFormDraw(); };
+  $('calf_xp').onclick = function(){ calSync(); CF.ex = Math.min(20, CF.ex + 1); if(!CF.ex_unit) CF.ex_unit = calExUnit(); calFormDraw(); };
+  function reprice(){ calSync(); if(!CF.touched){ var rm = calRoom(CF.room_id); CF.room_amt = (rm ? rm.price : 0) * CF.nights; } calFormDraw(); }
+  $('calf_r').onchange = reprice; $('calf_k').onchange = reprice; $('calf_d').onchange = function(){ calSync(); calFormCalc(); };
+  $('calf_a').oninput = function(e){ CF.touched = true; CF.room_amt = Math.max(0, +e.target.value || 0); calFormCalc(); };
+  $('calf_n').oninput = function(e){ CF.name = e.target.value; }; $('calf_m').oninput = function(e){ CF.memo = e.target.value; };
+  $('calf_x').onclick = calClose; $('calf_s').onclick = calSave;
+  calFormCalc();
+}
+function calSave(){
+  calSync(); var locked = CF.src !== 'manual';
+  if(!locked && !CF.name.trim()){ toast('예약자 이름을 입력해 주세요'); return; }
+  var body = { action:'cal_save', resv:{ id:CF.id, room_id:CF.room_id, checkin:CF.checkin, nights:CF.nights, guest_name:CF.name.trim(), room_amt:CF.room_amt, room_pay:CF.room_pay,
+    opts:CF.opts.map(function(o){ return { k:o.k, name:o.name, qty:o.qty, amt:o.amt, pay:o.pay }; }), ex:CF.ex, ex_amt:CF.ex * CF.ex_unit, ex_pay:CF.ex_pay, memo:CF.memo } };
+  var isNew = !CF.id, mo = CF.checkin.slice(0, 7); $('calf_s').disabled = true;
+  ccPost(body).then(function(r){
+    if(r.status === 200 && r.data.ok){ var pend = isNew && r.data.pms_state === 'pending'; calClose(); C.loaded = false; ccDraw(); calLoad(isNew && mo !== C.month ? mo : C.month); if(pend) setTimeout(function(){ alert('저장했습니다. 정온PMS에도 직접 등록한 뒤 "등록 완료"를 눌러 주세요. (달력 위쪽에 표시됩니다)'); }, 500); }
+    else { var s = $('calf_s'); if(s) s.disabled = false; var w = $('calf_w'); if(w) w.innerHTML = '<div class="calwarn">' + calEsc(calErr(r)) + '</div>'; }
+  });
+}
+
+/* ---- 옵션 가격표 ---- */
+function calCfg(){
+  CF = null; var cat = JSON.parse(JSON.stringify(C.catalog));
+  if(calOv) calOv.remove(); calOv = el('div', 'calov'); document.body.appendChild(calOv);
+  function render(){
+    var h = '<div style="font-size:19px;font-weight:800;margin-bottom:4px">옵션 가격</div><div class="calmut" style="font-size:13px;margin-bottom:8px">처음 값은 예시입니다. 실제 가격으로 고쳐 주세요. 이미 저장된 예약의 금액은 바뀌지 않습니다.</div>';
+    cat.forEach(function(c, i){ h += '<div class="calrow" style="gap:6px;margin-bottom:6px"><input data-n="' + i + '" type="text" value="' + calEsc(c.name) + '" maxlength="20" style="flex:1"><input data-p="' + i + '" type="number" inputmode="numeric" min="0" value="' + c.price + '" style="width:110px"><button class="chip" data-x="' + i + '" style="padding:8px 12px">삭제</button></div>'; });
+    h += '<button class="chip" id="calc_add" style="width:100%;margin-top:4px">+ 옵션 추가</button><label>추가인원 1명 요금 (비우면 객실표 값)</label><input id="calc_ex" type="number" inputmode="numeric" min="0" value="' + (C.exPrice == null ? '' : C.exPrice) + '"><div id="calc_e"></div><div class="calrow" style="gap:8px;margin-top:12px"><button class="big alt" id="calc_x" style="margin-top:0;flex:1;padding:14px;font-size:17px">취소</button><button class="big" id="calc_s" style="margin-top:0;flex:1;padding:14px;font-size:17px">저장</button></div>';
+    calOv.innerHTML = '<div>' + h + '</div>';
+    Array.prototype.forEach.call(calOv.querySelectorAll('[data-n]'), function(x){ x.oninput = function(){ cat[+x.dataset.n].name = x.value; }; });
+    Array.prototype.forEach.call(calOv.querySelectorAll('[data-p]'), function(x){ x.oninput = function(){ cat[+x.dataset.p].price = Math.max(0, +x.value || 0); }; });
+    Array.prototype.forEach.call(calOv.querySelectorAll('[data-x]'), function(x){ x.onclick = function(){ cat.splice(+x.dataset.x, 1); render(); }; });
+    $('calc_add').onclick = function(){ if(cat.length < 12){ cat.push({ k:'', name:'', price:0 }); render(); } };
+    $('calc_x').onclick = calClose;
+    $('calc_s').onclick = function(){
+      var cl = cat.filter(function(c){ return c.name.trim(); }).map(function(c){ return { k:c.k, name:c.name.trim(), price:c.price }; });
+      ccPost({ action:'cal_catalog', catalog:cl, ex_price:$('calc_ex').value === '' ? null : +$('calc_ex').value }).then(function(r){ if(r.status === 200 && r.data.ok){ C.catalog = r.data.catalog; C.exPrice = r.data.ex_price; calClose(); toast('저장했습니다'); } else { var e = $('calc_e'); if(e) e.innerHTML = '<div class="calwarn">' + calEsc(calErr(r)) + '</div>'; } });
+    };
+  }
+  render();
+}
 
 /* ===== 관리자 설정 화면 (카운터에서만) ===== */
 function closeAdmin(){
@@ -1944,7 +2209,7 @@ function runTitle(){
 function openRunning(){
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter');
   runTitle();
   if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); fetchStaff(); } else renderStaff();
 }
@@ -2223,7 +2488,7 @@ function renderSetup(){
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   $('title').textContent = 'Hey Bell';
   $('gear').hidden = true;
-  $('admin').hidden = true; $('ccb').hidden = true; $('rmb').hidden = true;
+  $('admin').hidden = true; $('ccb').hidden = true; $('rmb').hidden = true; $('calb').hidden = true;
   var s = el('div','screen');
   s.appendChild(el('label', null, '매장 코드 (가게를 만든 사장님이 정한 코드)'));
   var ci = el('input'); ci.type = 'text'; ci.value = code; ci.placeholder = '예: myshop-2580';
@@ -2504,7 +2769,7 @@ function start(){
   if(!mode || !code){ if(shops.length) renderShops(); else if(code) renderSetup(); else renderWelcome(); return; }
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter');
   runTitle();
   loadCachedConfig();                 // 인터넷이 느려도 마지막 설정으로 바로 표시
   presStaff = {}; srvStaff = []; staffList = {};
