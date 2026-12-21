@@ -1585,11 +1585,40 @@ function calDetail(a, b){
   var used = {}; o.forEach(function(r){ used[r.room_id] = 1; });
   var free = C.rooms.filter(function(r){ return !used[r.id]; }).map(function(r){ return calEsc(r.name); });
   h += '<div class="calmut" style="font-size:13px;border-top:1px solid #2c2c32;padding-top:8px">빈 방 ' + free.length + '동' + (free.length ? ': ' + free.join(', ') : '') + '</div>';
+  h += calTodo(date);
   box.innerHTML = h;
   Array.prototype.forEach.call(box.querySelectorAll('[data-r]'), function(x){ x.onclick = function(){ var id = +x.dataset.r; C.SEL = C.SEL === id ? 0 : id; calDetail(a, b); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-td]'), function(x){ x.onclick = function(){ C.TD[x.dataset.td] = !C.TD[x.dataset.td]; calDetail(a, b); }; });
   Array.prototype.forEach.call(box.querySelectorAll('[data-edit]'), function(x){ x.onclick = function(){ calForm(C.resv.filter(function(r){ return r.id === +x.dataset.edit; })[0]); }; });
   Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function(x){ x.onclick = function(){ calDel(+x.dataset.del); }; });
   Array.prototype.forEach.call(box.querySelectorAll('[data-pms]'), function(x){ x.onclick = function(){ ccPost({ action:'cal_pms_done', id:+x.dataset.pms, done:x.dataset.v === '1' }).then(function(r){ if(r.status === 200 && r.data.ok) calLoad(C.month); else toast(calErr(r)); }); }; });
+}
+function calTodo(date){
+  C.TD = C.TD || {};
+  var ins = C.resv.filter(function(r){ return r.checkin === date; }).sort(function(x, y){ return x.room_id - y.room_id; });
+  var outs = C.resv.filter(function(r){ return calAdd(r.checkin, r.nights) === date; }).sort(function(x, y){ return x.room_id - y.room_id; });
+  var pay = {}; ins.concat(outs).forEach(function(r){ pay[r.id] = r; });
+  var dues = Object.keys(pay).map(function(k){ return pay[k]; }).filter(function(r){ return calAggR(r).due > 0; }).sort(function(x, y){ return x.room_id - y.room_id; });
+  var dueSum = 0; dues.forEach(function(r){ dueSum += calAggR(r).due; });
+  function optQty(r, re){ var q = 0; (r.opts || []).forEach(function(o){ if(re.test(o.k + ' ' + o.name)) q += o.qty; }); return q; }
+  function sum(list, f){ var t = 0; list.forEach(function(r){ t += f(r); }); return t; }
+  function who(r){ return calEsc(calRname(r.room_id)) + ' · ' + calEsc(r.guest_name || '(이름 없음)'); }
+  var rows = [
+    { k:'in',   t:'체크인 객실',        v:ins.length + '동',  list:ins,  f:function(r){ return r.nights + '박'; } },
+    { k:'out',  t:'체크아웃 객실',      v:outs.length + '동', list:outs, f:function(r){ return r.nights + '박 숙박'; } },
+    { k:'due',  t:'오늘 받을 미결제',   v:calWon(dueSum),     list:dues, f:function(r){ return calWon(calAggR(r).due); }, red:dueSum > 0 },
+    { k:'bed',  t:'이불 세트',          v:sum(ins, function(r){ return r.ex; }) + '벌', list:ins.filter(function(r){ return r.ex > 0; }), f:function(r){ return r.ex + '벌'; } },
+    { k:'coal', t:'준비할 숯',          v:sum(ins, function(r){ return optQty(r, /coal|숯/); }) + '개', list:ins.filter(function(r){ return optQty(r, /coal|숯/) > 0; }), f:function(r){ return optQty(r, /coal|숯/) + '개'; } },
+    { k:'burn', t:'준비할 버너·불판',   v:sum(ins, function(r){ return optQty(r, /burn|버너|불판/); }) + '개', list:ins.filter(function(r){ return optQty(r, /burn|버너|불판/) > 0; }), f:function(r){ return optQty(r, /burn|버너|불판/) + '개'; } }
+  ];
+  var h = '<div style="margin-top:14px;padding-top:12px;border-top:2px solid #3a3a44"><div style="font-weight:800;font-size:17px;margin-bottom:4px">' + (date === C.today ? '오늘 할 일' : '이 날 할 일') + '</div><div class="calmut" style="font-size:12px;margin-bottom:6px">항목을 누르면 몇 동에 몇 개인지 나옵니다 (체크인 기준)</div>';
+  rows.forEach(function(x){
+    var has = x.list.length > 0, open = has && C.TD[x.k];
+    h += '<div style="border-top:1px solid #2c2c32"><div ' + (has ? 'data-td="' + x.k + '" style="cursor:pointer;' : 'style="opacity:.55;') + 'display:flex;justify-content:space-between;align-items:center;padding:12px 4px;background:' + (open ? '#26324d' : 'transparent') + '"><span style="font-size:16px;font-weight:700">' + (has ? (open ? '▾ ' : '▸ ') : '') + x.t + '</span><span style="font-size:18px;font-weight:800;' + (x.red ? 'color:#ff8a80' : '') + '">' + (has ? x.v : '없음') + '</span></div>';
+    if(open) x.list.forEach(function(r){ h += '<div class="calline" style="padding:6px 14px;background:#17171a"><span>' + who(r) + '</span><b>' + x.f(r) + '</b></div>'; });
+    h += '</div>';
+  });
+  return h + '</div>';
 }
 function calGuest(r){
   var t = calAggR(r), h = '<div style="margin:0 0 10px;padding:10px;background:#17171a;border-radius:10px">';
