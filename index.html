@@ -1511,7 +1511,7 @@ function calDraw(main){
   }
   h += '<div class="calcard" id="calsum" style="margin-top:0"></div>';
   h += '<div class="calrow" style="margin-bottom:6px"><div class="calrow" style="gap:6px"><button class="chip" id="calpm">◀</button><b style="font-size:18px;min-width:104px;text-align:center">' + y + '년 ' + m + '월</b><button class="chip" id="calnm">▶</button></div><button class="chip sel" id="calmb">한 달 전체 합계</button></div>';
-  h += '<div class="calmut" style="font-size:12px;margin-bottom:6px">날짜를 누르거나 시작일에서 끝일까지 드래그 · 칸 아래 숫자는 그날 총금액(만원)</div><div id="calgrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;touch-action:none;user-select:none;-webkit-user-select:none">';
+  h += '<div class="calmut" style="font-size:12px;margin-bottom:6px">날짜를 누르거나 시작일에서 끝일까지 드래그 · 칸 아래 숫자는 그날 총금액(만원)</div><div id="calgrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;touch-action:pan-y;user-select:none;-webkit-user-select:none">';
   ['일','월','화','수','목','금','토'].forEach(function(w, i){ h += '<div style="text-align:center;font-size:12px;color:' + (i === 0 ? '#ff8a80' : '#9a9aa3') + '">' + w + '</div>'; });
   for(var i = 0; i < first; i++) h += '<div></div>';
   for(var d = 1; d <= days; d++){
@@ -1532,8 +1532,25 @@ function calDraw(main){
   Array.prototype.forEach.call(p.querySelectorAll('[data-pd]'), function(b){ b.onclick = function(){ ccPost({ action:'cal_pms_done', id:+b.dataset.pd }).then(function(r){ if(r.status === 200 && r.data.ok) calLoad(C.month); else toast(calErr(r)); }); }; });
   var g = $('calgrid');
   function dayAt(e){ var x = document.elementFromPoint(e.clientX, e.clientY), c = x && x.closest ? x.closest('[data-d]') : null; return c ? +c.dataset.d : 0; }
-  g.onpointerdown = function(e){ var d = dayAt(e); if(!d) return; var dt = $('caldet'); dt.style.minHeight = dt.offsetHeight + 'px'; C.drag = true; C.MONTH = false; C.A = C.B = d; C.SEL = 0; calPaint(); };
-  g.onpointermove = function(e){ if(!C.drag) return; var d = dayAt(e); if(d && d !== C.B){ C.B = d; calPaint(); } };
+  var lp = null, armed = false, sx = 0, sy = 0, sd = 0;
+  function startSel(d){ var dt = $('caldet'); dt.style.minHeight = dt.offsetHeight + 'px'; C.drag = true; C.MONTH = false; C.A = C.B = d; C.SEL = 0; calPaint(); }
+  g.onpointerdown = function(e){
+    var d = dayAt(e); if(!d) return; sx = e.clientX; sy = e.clientY; sd = d; armed = false; clearTimeout(lp);
+    if(e.pointerType === 'mouse'){ armed = true; startSel(d); return; }
+    // 터치: 짧게 누르면 그 날 선택, 0.35초 꾹 누르면 드래그 선택 시작, 바로 밀면 화면 스크롤
+    lp = setTimeout(function(){ armed = true; startSel(d); try{ navigator.vibrate(15); }catch(x){} }, 350);
+  };
+  g.onpointermove = function(e){
+    if(!armed){ if(Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) clearTimeout(lp); return; }
+    var d = dayAt(e); if(d && d !== C.B){ C.B = d; calPaint(); }
+  };
+  g.onpointerup = function(e){
+    clearTimeout(lp);
+    if(!armed && sd && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) <= 8) startSel(sd);   // 짧은 탭
+    armed = false; sd = 0; C.drag = false; var dt = $('caldet'); if(dt) dt.style.minHeight = '';
+  };
+  g.onpointercancel = function(){ clearTimeout(lp); armed = false; sd = 0; C.drag = false; var dt = $('caldet'); if(dt) dt.style.minHeight = ''; };
+  g.addEventListener('touchmove', function(e){ if(armed && e.cancelable) e.preventDefault(); }, { passive:false });
   calPaint();
 }
 function calLabel(){ if(C.MONTH) return (+C.month.slice(5)) + '월 전체'; var a = Math.min(C.A, C.B), b = Math.max(C.A, C.B), m = +C.month.slice(5); return a === b ? m + '월 ' + a + '일' : m + '월 ' + a + '일 ~ ' + b + '일 (' + (b - a + 1) + '일간)'; }
