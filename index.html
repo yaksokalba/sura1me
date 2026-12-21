@@ -1532,24 +1532,27 @@ function calDraw(main){
   Array.prototype.forEach.call(p.querySelectorAll('[data-pd]'), function(b){ b.onclick = function(){ ccPost({ action:'cal_pms_done', id:+b.dataset.pd }).then(function(r){ if(r.status === 200 && r.data.ok) calLoad(C.month); else toast(calErr(r)); }); }; });
   var g = $('calgrid');
   function dayAt(e){ var x = document.elementFromPoint(e.clientX, e.clientY), c = x && x.closest ? x.closest('[data-d]') : null; return c ? +c.dataset.d : 0; }
-  var lp = null, armed = false, sx = 0, sy = 0, sd = 0;
+  var armed = false, sx = 0, sy = 0, sd = 0;
   function startSel(d){ var dt = $('caldet'); dt.style.minHeight = dt.offsetHeight + 'px'; C.drag = true; C.MONTH = false; C.A = C.B = d; C.SEL = 0; calPaint(); }
+  function endSel(){ armed = false; sd = 0; C.drag = false; var dt = $('caldet'); if(dt) dt.style.minHeight = ''; }
+  // 터치: 가로로 밀면 기간 선택(같은 주 안), 세로로 밀면 화면 스크롤, 짧게 탭하면 그 날 선택
   g.onpointerdown = function(e){
-    var d = dayAt(e); if(!d) return; sx = e.clientX; sy = e.clientY; sd = d; armed = false; clearTimeout(lp);
-    if(e.pointerType === 'mouse'){ armed = true; startSel(d); return; }
-    // 터치: 짧게 누르면 그 날 선택, 0.35초 꾹 누르면 드래그 선택 시작, 바로 밀면 화면 스크롤
-    lp = setTimeout(function(){ armed = true; startSel(d); try{ navigator.vibrate(15); }catch(x){} }, 350);
+    var d = dayAt(e); if(!d) return; sx = e.clientX; sy = e.clientY; sd = d; armed = false;
+    if(e.pointerType === 'mouse'){ armed = true; startSel(d); }
   };
   g.onpointermove = function(e){
-    if(!armed){ if(Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) clearTimeout(lp); return; }
+    if(!sd) return;
+    if(!armed){
+      var dx = Math.abs(e.clientX - sx), dy = Math.abs(e.clientY - sy);
+      if(dx > 10 && dx > dy){ armed = true; startSel(sd); } else return;
+    }
     var d = dayAt(e); if(d && d !== C.B){ C.B = d; calPaint(); }
   };
   g.onpointerup = function(e){
-    clearTimeout(lp);
-    if(!armed && sd && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) <= 8) startSel(sd);   // 짧은 탭
-    armed = false; sd = 0; C.drag = false; var dt = $('caldet'); if(dt) dt.style.minHeight = '';
+    if(!armed && sd && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) <= 10) startSel(sd);   // 짧은 탭
+    endSel();
   };
-  g.onpointercancel = function(){ clearTimeout(lp); armed = false; sd = 0; C.drag = false; var dt = $('caldet'); if(dt) dt.style.minHeight = ''; };
+  g.onpointercancel = endSel;
   g.addEventListener('touchmove', function(e){ if(armed && e.cancelable) e.preventDefault(); }, { passive:false });
   calPaint();
 }
