@@ -1116,12 +1116,19 @@ function tiOnMsg(s, m){
     if(sc.modelTurn && sc.modelTurn.parts) sc.modelTurn.parts.forEach(function(p){ if(p.inlineData && p.inlineData.data) tiPlay(s, p.inlineData.data); });
     if(sc.inputTranscription && sc.inputTranscription.text){ if(!s.lastMe) s.lastMe = tiAdd(true, ''); s.lastMe.text += sc.inputTranscription.text; s.lastAi = null; if(trView) ccDraw(); }
     if(sc.outputTranscription && sc.outputTranscription.text){ if(!s.lastAi) s.lastAi = tiAdd(false, ''); s.lastAi.text += sc.outputTranscription.text; s.lastMe = null; if(trView) ccDraw(); }
-    if(sc.turnComplete){ s.lastAi = null; s.lastMe = null; }
+    if(sc.turnComplete){
+      if(s.lastAi) s.gotAi = true;
+      s.lastAi = null; s.lastMe = null;
+      if(s.gotAi && !s.stopT){
+        var wt = Math.max(0, (s.playAt || 0) - s.outCtx.currentTime) * 1000 + 700;
+        s.stopT = setTimeout(function(){ if(tiLive === s) tiStop('통역 끝 – 아래 칸에 한국어로 답을 쓰세요. 손님이 다시 말하면 통역 시작을 누르세요'); }, wt);
+      }
+    }
   }
 }
 function tiStart(){
   if(tiLive) return;
-  trLog = []; tiMsg = '연결 중…';
+  tiMsg = '연결 중…';
   var s = { closed:false, sources:[], playAt:0, lastAi:null, lastMe:null }; tiLive = s; ccDraw();
   ccPost({ action:'cc_interp_start' }).then(function(r){
     if(r.status !== 200 || !r.data.ok) throw new Error(r.data && r.data.error === 'no_key' ? '서버에 AI 키가 없습니다' : '연결하지 못했습니다 – 잠시 뒤 다시 눌러주세요');
@@ -1206,20 +1213,75 @@ function recDraw(main){
   });
   p.appendChild(bk); main.appendChild(p);
 }
+var trDraft = '', trFoc = false, trLang = '', trSending = false;
+var TR_PICK = [['','자동 (손님 말로 판단)'],['en','영어'],['ja','일본어'],['zh','중국어'],['vi','베트남어'],['th','태국어'],['mn','몽골어'],['ru','러시아어'],['id','인도네시아어'],['fr','프랑스어'],['es','스페인어'],['de','독일어']];
+function trDetect(t){
+  if(/[\u0E00-\u0E7F]/.test(t)) return 'th';
+  if(/[\u3040-\u30FF]/.test(t)) return 'ja';
+  if(/[\u4E00-\u9FFF]/.test(t)) return 'zh';
+  if(/[\u0400-\u04FF]/.test(t)) return /[өүӨҮ]/.test(t) ? 'mn' : 'ru';
+  if(/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(t)) return 'vi';
+  return t.trim() ? 'en' : '';
+}
+function trGuestLang(){
+  if(trLang) return trLang;
+  for(var i = trLog.length - 1; i >= 0; i--){ if(trLog[i].me && trLog[i].text){ var d = trDetect(trLog[i].text); if(d) return d; } }
+  return '';
+}
+function trSend(){
+  var t = trDraft.trim(), to = trGuestLang();
+  if(!t || trSending) return;
+  if(!to){ tiMsg = '손님 말을 먼저 듣거나, 위에서 언어를 골라 주세요'; ccDraw(); return; }
+  trSending = true; tiMsg = '번역 중…'; ccDraw();
+  ccPost({ action:'cc_translate', text:t, to:to }).then(function(r){
+    trSending = false;
+    if(r.status === 200 && r.data.ok && r.data.out){ trLog.push({ reply:true, ko:t, text:r.data.out, lang:to }); trLog = trLog.slice(-14); trDraft = ''; tiMsg = ''; }
+    else tiMsg = '번역하지 못했습니다 – 다시 눌러 주세요';
+    ccDraw();
+  }).catch(function(){ trSending = false; tiMsg = '번역하지 못했습니다 – 다시 눌러 주세요'; ccDraw(); });
+}
 function trDraw(main){
   var p = el('div','panel');
   p.appendChild(el('h2', null, 'AI 통역'));
-  p.appendChild(el('p','hint','시작을 누르면 AI가 직원(한국어)과 외국인 손님의 말을 듣고 서로 알아듣게 말해 줍니다. 나라는 고르지 않아도 됩니다. 소리가 되울리면 이어폰을 쓰세요'));
+  p.appendChild(el('p','hint','① 통역 시작을 누르고 손님이 말하면 한국어로 바뀝니다. ② 아래 칸에 한국어로 답을 쓰면 손님 말(글자)로 크게 보여줍니다. ③ 손님이 다시 말할 때는 통역 시작을 다시 누르세요. 소리가 되울리면 이어폰을 쓰세요'));
   var b = el('button','big', tiLive ? '⏹ 통역 끝내기' : '🌐 통역 시작'); b.onclick = function(){ if(tiLive) tiStop(); else tiStart(); };
   p.appendChild(b);
   if(tiMsg){ var st = el('p','hint',tiMsg); p.appendChild(st); }
   trLog.forEach(function(m){
-    var box = el('div'); box.style.cssText = 'border:2px solid ' + (m.me ? '#3a3a42' : '#f5a623') + ';border-radius:12px;padding:10px 12px;margin:8px 0;background:#1c1c21';
-    var h2 = el('div', null, m.me ? '들은 말' : '통역'); h2.style.cssText = 'font-size:12px;color:#9a9aa3;margin-bottom:4px';
-    var big = el('div', null, m.text); big.style.cssText = m.me ? 'font-size:15px;color:#9a9aa3;word-break:break-word' : 'font-size:24px;line-height:1.35;word-break:break-word';
-    box.appendChild(h2); box.appendChild(big); p.appendChild(box);
+    var box = el('div');
+    var h2, big;
+    if(m.reply){
+      box.style.cssText = 'border:2px solid #3ecf6e;border-radius:12px;padding:10px 12px;margin:8px 0;background:#13261b';
+      h2 = el('div', null, '내 답변 → 손님에게 보여줄 글'); h2.style.cssText = 'font-size:12px;color:#9ad8b0;margin-bottom:4px';
+      big = el('div', null, m.text); big.style.cssText = 'font-size:28px;line-height:1.4;word-break:break-word';
+      box.appendChild(h2); box.appendChild(big);
+      var ko = el('div', null, m.ko); ko.style.cssText = 'font-size:13px;color:#9a9aa3;margin-top:6px;word-break:break-word'; box.appendChild(ko);
+    } else {
+      box.style.cssText = 'border:2px solid ' + (m.me ? '#3a3a42' : '#f5a623') + ';border-radius:12px;padding:10px 12px;margin:8px 0;background:#1c1c21';
+      h2 = el('div', null, m.me ? '손님이 한 말' : '통역 (한국어)'); h2.style.cssText = 'font-size:12px;color:#9a9aa3;margin-bottom:4px';
+      big = el('div', null, m.text); big.style.cssText = m.me ? 'font-size:15px;color:#9a9aa3;word-break:break-word' : 'font-size:24px;line-height:1.35;word-break:break-word';
+      box.appendChild(h2); box.appendChild(big);
+    }
+    p.appendChild(box);
   });
-  var bk = el('button','big alt','뒤로'); bk.onclick = function(){ if(tiLive) tiStop(); trView = false; ccDraw(); };
+  /* 답변 채팅창: 한국어로 쓰면 손님 언어 글자로 번역 */
+  var lg = trGuestLang(), nm = '';
+  TR_PICK.forEach(function(x){ if(x[0] === lg) nm = x[1]; });
+  var cb = el('div'); cb.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:10px 12px;margin:12px 0;background:#1c1c21';
+  var lb = el('div', null, '답변 쓰기 (한국어) → 손님 언어: ' + (nm || '아직 모름')); lb.style.cssText = 'font-size:13px;color:#9a9aa3;margin-bottom:6px'; cb.appendChild(lb);
+  var sel = el('select'); sel.style.cssText = 'width:100%;margin-bottom:8px;padding:10px;font-size:15px';
+  TR_PICK.forEach(function(x){ var o = el('option', null, x[1]); o.value = x[0]; if(x[0] === trLang) o.selected = true; sel.appendChild(o); });
+  sel.onchange = function(){ trLang = sel.value; ccDraw(); };
+  cb.appendChild(sel);
+  var ti = el('input'); ti.type = 'text'; ti.maxLength = 200; ti.placeholder = '손님에게 할 말을 한국어로 쓰세요'; ti.value = trDraft; ti.style.cssText = 'width:100%;box-sizing:border-box;font-size:18px;padding:12px';
+  ti.oninput = function(){ trDraft = ti.value; };
+  ti.onfocus = function(){ trFoc = true; }; ti.onblur = function(){ trFoc = false; };
+  ti.onkeydown = function(e){ if(e.key === 'Enter'){ e.preventDefault(); trSend(); } };
+  cb.appendChild(ti);
+  var sb = el('button','big', trSending ? '번역 중…' : '보내기 (손님 언어 글자로 보여주기)'); sb.style.marginTop = '8px'; sb.onclick = trSend; cb.appendChild(sb);
+  p.appendChild(cb);
+  if(trFoc) setTimeout(function(){ try{ ti.focus(); ti.setSelectionRange(ti.value.length, ti.value.length); }catch(e){} }, 0);
+  var bk = el('button','big alt','뒤로'); bk.onclick = function(){ if(tiLive) tiStop(); trView = false; trLog = []; trDraft = ''; trLang = ''; trFoc = false; ccDraw(); };
   p.appendChild(bk); main.appendChild(p);
 }
 
