@@ -1627,7 +1627,7 @@ function jgLoadMonth(month){
   jgCall({ action:'month', month:month }).then(function(r){
     if(!calView || C.month !== month) return;
     if(r.data && r.data.cancelled) return;
-    if(r.status === 200 && r.data.ok){ C.jg = r.data.days; C.jgInfo = { ok:true, missing:r.data.missing, limited:r.data.limited, failed:r.data.failed, acct:r.data.acct }; }
+    if(r.status === 200 && r.data.ok){ C.jg = r.data.days; C.jgInfo = { ok:true, missing:r.data.missing, limited:r.data.limited, failed:r.data.failed, failures:r.data.failures || [], acct:r.data.acct }; }
     else if(r.status === 404) C.jgInfo = { none:true };
     else if(r.status === 409) C.jgInfo = { stop:r.data.error, expires:r.data.expires };
     else if(r.status === 403 || r.status === 429) return;
@@ -1650,7 +1650,11 @@ function jgNote(){
   else if(i.ok){
     var a = i.acct, ex = a ? jgExpiryNote(a.days_left, a.expires) : null;
     if(ex && ex.bad) h += '<div class="calwarn">' + calEsc(ex.t) + '</div>';
-    if(i.limited || i.missing) h += '<div class="calnote">정온 호출 제한 때문에 ' + i.missing + '일은 아직 못 불러왔습니다. 1분 뒤 이 화면을 다시 열면 채워집니다.</div>';
+    if(i.limited) h += '<div class="calnote">정온 호출 제한 때문에 ' + i.missing + '일은 아직 못 불러왔습니다. 1분 뒤 이 화면을 다시 열면 채워집니다.</div>';
+    else if(i.missing){
+      var fl = (i.failures || []).map(function(f){ return f.day.slice(5).replace('-', '/') + ' (' + (JG_WHY[f.reason] || f.reason) + (f.code ? ' · ' + calEsc(f.code) : '') + ')'; });
+      h += '<div class="calnote">정온에서 ' + i.missing + '일을 불러오지 못했습니다' + (fl.length ? ': ' + fl.join(', ') : '') + '. 잠시 뒤 이 화면을 다시 열어 보세요.</div>';
+    }
   }
   return h;
 }
