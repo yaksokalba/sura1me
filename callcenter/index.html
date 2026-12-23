@@ -503,7 +503,7 @@ function onServer(s, m) {
   if (m.setupComplete) {
     setStatus('통화 중 · 말씀하세요');
     $('btnCall').disabled = false; $('btnCall').textContent = '통화 종료'; $('btnCall').classList.add('end');
-    s.t0 = Date.now(); startMic(s);
+    s.t0 = Date.now(); startMic(s); guardCall(s);
     // 전화가 연결됐다고 알려서 AI가 먼저 인사하게 함
     s.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '(전화가 연결되었습니다. 첫 인사를 하세요.)' }] }], turnComplete: true } }));
     return;
@@ -557,16 +557,35 @@ function runTool(s, fc) {
   var p = (fc.name === 'hang_up' || fc.name === 'ask_more')
     ? Promise.resolve({ ok: true })
     : api({ action: 'tool', name: fc.name, args: fc.args || {}, callId: s.cfg.callId, sess: s.cfg.sess }).then(function (j) { return j.ok ? j.result : { ok: false, reason: j.error }; });
+  s.pend = (s.pend || 0) + 1;
   p.catch(function () { return { ok: false, reason: 'network' }; }).then(function (res) {
+    s.pend = Math.max(0, (s.pend || 1) - 1);
     if (fc.name === 'hang_up') { s.hangAfterTurn = true; s.askMore = false; clearMoreTimer(s); }
     if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { result: res } }] } }));
     if (fc.name === 'hang_up') setTimeout(function () { if (session === s) endCall(); }, 8000);
   });
 }
 
+// 비용 보호: 통화 최대 5분, 양쪽 모두 10초 동안 말이 없으면 자동 종료 (도구 실행 중·AI 말하는 중에는 세지 않음)
+var MAX_CALL_MS = 300000, WRAP_AT_MS = 270000, IDLE_END_MS = 10000;
+function guardCall(s) {
+  s.lastAct = Date.now(); s.pend = 0;
+  s.guardT = setInterval(function () {
+    if (s.closed || session !== s) { clearInterval(s.guardT); return; }
+    var now = Date.now(), playing = s.outCtx && s.playAt > s.outCtx.currentTime;
+    if (playing || s.pend > 0 || now - (s.lastVoiceAt || 0) < 1000) s.lastAct = now;
+    else if (now - s.lastAct >= IDLE_END_MS) { addLog('sys', '10초 동안 말이 없어 통화를 끝냅니다'); endCall(); return; }
+    var el = now - s.t0;
+    if (el >= MAX_CALL_MS) { addLog('sys', '통화 5분 제한 → 종료'); endCall(); return; }
+    if (el >= WRAP_AT_MS && !s.wrapSent && !s.hangAfterTurn) {
+      s.wrapSent = true; addLog('sys', '통화 시간이 곧 끝나 마무리합니다');
+      if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '(통화 시간이 30초 남았습니다. 지금 report_call을 호출하고 짧게 작별 인사를 한 뒤 hang_up을 호출하세요.)' }] }], turnComplete: true } }));
+    }
+  }, 1000);
+}
 function endCall() {
   var s = session; if (!s || s.closed) return;
-  s.closed = true; session = null; clearMoreTimer(s);
+  s.closed = true; session = null; clearMoreTimer(s); clearInterval(s.guardT);
   try { s.ws && s.ws.close(); } catch (e) {}
   try { s.node && s.node.disconnect(); s.src && s.src.disconnect(); } catch (e) {}
   try { s.stream && s.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}

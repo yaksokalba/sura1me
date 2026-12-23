@@ -1076,8 +1076,20 @@ function tiPrompt(name){
 function tiB64(i16){ var u = new Uint8Array(i16.buffer), s = '', C = 0x8000; for(var k = 0; k < u.length; k += C) s += String.fromCharCode.apply(null, u.subarray(k, k + C)); return btoa(s); }
 function tiI16(b){ var s = atob(b), u = new Uint8Array(s.length); for(var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Int16Array(u.buffer, 0, u.length >> 1); }
 function tiAdd(me, text){ trLog.push({ me:me, text:text }); trLog = trLog.slice(-14); return trLog[trLog.length - 1]; }
+// 비용 보호: 통역 최대 5분, 10초 동안 아무도 말하지 않으면 자동 종료
+function tiGuard(s){
+  s.t0 = Date.now(); s.lastAct = s.t0;
+  s.guardT = setInterval(function(){
+    if(s.closed || tiLive !== s){ clearInterval(s.guardT); return; }
+    var now = Date.now(), playing = s.outCtx && (s.playAt || 0) > s.outCtx.currentTime;
+    if(playing || now - (s.lastVoiceAt || 0) < 1000) s.lastAct = now;
+    else if(now - s.lastAct >= 10000){ tiStop('10초 동안 말이 없어 통역을 끝냈습니다 – 손님이 말하면 통역 시작을 누르세요'); return; }
+    if(now - s.t0 >= 300000) tiStop('5분이 지나 통역을 끝냈습니다 – 필요하면 다시 눌러주세요');
+  }, 1000);
+}
 function tiStop(msg){
   var s = tiLive; if(!s || s.closed) return;
+  clearInterval(s.guardT);
   s.closed = true; tiLive = null; tiMsg = msg || '통역을 끝냈습니다';
   try{ s.ws && s.ws.close(); }catch(e){}
   try{ s.node && s.node.disconnect(); s.src && s.src.disconnect(); }catch(e){}
@@ -1099,6 +1111,8 @@ function tiMic(s){
   var src = s.inCtx.createMediaStreamSource(s.stream), node = new AudioWorkletNode(s.inCtx, 'p'), buf = [], n = 0;
   node.port.onmessage = function(e){
     var f = e.data; buf.push(f); n += f.length;
+    var sq = 0; for(var k = 0; k < f.length; k++) sq += f[k] * f[k];
+    if(f.length && Math.sqrt(sq / f.length) > 0.03) s.lastVoiceAt = Date.now();
     if(n >= 1600){
       var out = new Int16Array(n), o = 0;
       buf.forEach(function(c){ for(var i = 0; i < c.length; i++){ var v = Math.max(-1, Math.min(1, c[i])); out[o++] = v < 0 ? v * 0x8000 : v * 0x7fff; } });
@@ -1109,7 +1123,7 @@ function tiMic(s){
   src.connect(node); s.node = node; s.src = src;
 }
 function tiOnMsg(s, m){
-  if(m.setupComplete){ tiMsg = '통역 중 – 직원도 손님도 그냥 말하세요'; tiMic(s); if(trView) ccDraw(); return; }
+  if(m.setupComplete){ tiMsg = '통역 중 – 직원도 손님도 그냥 말하세요'; tiMic(s); tiGuard(s); if(trView) ccDraw(); return; }
   var sc = m.serverContent;
   if(sc){
     if(sc.interrupted){ (s.sources || []).forEach(function(x){ try{ x.stop(); }catch(e){} }); s.sources = []; s.playAt = 0; s.lastAi = null; }
