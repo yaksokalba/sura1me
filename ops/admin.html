@@ -177,7 +177,7 @@ document.addEventListener('keydown', function (e) {
 
 /* ---- 집계 */
 var NUM = ['calls', 'call_sec', 'call_cost', 'calls_reserve', 'calls_guest', 'calls_cb', 'msgs_req', 'msgs_info', 'sms_sent', 'sms_failed', 'bookings', 'bookings_paid', 'bookings_canceled', 'pg_paid', 'pg_amount', 'tr_rows'];
-var TABS = [['dash', '대시보드'], ['calls', 'AI 통화'], ['staff', '직원 호출'], ['sms', '문자'], ['book', '예약·결제'], ['cost', '비용·1만 곳 계산'], ['shops', '업체별']];
+var TABS = [['dash', '대시보드'], ['calls', 'AI 통화'], ['staff', '직원 호출'], ['sms', '문자'], ['book', '예약·결제'], ['cost', '비용·1만 곳 계산'], ['shops', '업체별'], ['aisw', 'AI 스위치']];
 function dayKeys(n) { var k = []; for (var i = n - 1; i >= 0; i--) k.push(new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10)); return k; }
 function build() {
   var hide = $('hideTest').checked, days = DATA.days, meta = {};
@@ -327,7 +327,36 @@ function vShop(B, v, p) {
   var rc = B.calls.filter(function (x) { return x.shop_code === p.code; }).slice(0, 30);
   if (rc.length) { var r = card('이 업체의 최근 통화'); r.appendChild(table('shopCalls', [['t', '시각', function (x) { return fmtT(x.t); }], ['line', '전화', function (x) { return x.line === 'guest' ? '투숙객폰' : '예약폰'; }], ['sec', '길이', function (x) { return x.sec == null ? '진행중' : x.sec + '초'; }], ['result', '결과', function (x) { return x.result || '-'; }], ['cost', '추정비용', function (x) { return x.cost == null ? '-' : won(x.cost); }]], rc.map(function (x) { return { t: x.started_at, line: x.line, sec: x.seconds, result: x.result, cost: x.cost_won }; }))); v.appendChild(r); }
 }
-var VIEWS = { dash: vDash, calls: vCalls, staff: vStaff, sms: vSms, book: vBook, cost: vCost, shops: vShops };
+
+/* ---- AI 통화 스위치 (매장코드별 켜기/끄기, 처음엔 모두 꺼짐) */
+var SW = null, SWMSG = '';
+function swCall(b) {
+  b.token = TOKEN;
+  return fetch('https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/ai-switch', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + KEY }, body: JSON.stringify(b) })
+    .then(function (r) { return r.json().catch(function () { return { error: 'server' }; }); }).catch(function () { return { error: 'server' }; });
+}
+function swLoad() { swCall({ action: 'list' }).then(function (j) { if (j.ok) { SW = j; SWMSG = ''; } else SWMSG = j.error === 'login' ? '로그인이 끝났어요. 다시 들어와 주세요.' : '불러오지 못했어요.'; if (TAB === 'aisw') render(); }); }
+function vAiSw(B, v) {
+  var c = card('AI 통화 스위치', '매장코드별로 AI 통화(콜센터·AI 통역)를 켜고 끕니다. 꺼진 매장은 통화가 시작되지 않아 요금이 나가지 않아요. 직원 호출·예약·메시지는 그대로 됩니다.');
+  if (!SW) { c.appendChild(el('div', 'hint', SWMSG || '불러오는 중…')); v.appendChild(c); if (!SWMSG) swLoad(); return; }
+  var st = el('div', null, SW.all_blocked ? '🚨 전체 비상 정지 중 — 모든 매장 AI 통화가 막혀 있어요' : '전체 비상 정지: 꺼짐 (매장별 스위치가 적용돼요)'); st.style.cssText = 'margin:10px 0;font-weight:700;color:' + (SW.all_blocked ? '#b91c1c' : '#374151');
+  c.appendChild(st);
+  var ab = el('button', 'btn gray', SW.all_blocked ? '전체 비상 정지 풀기' : '전체 비상 정지 켜기 (모두 막기)');
+  ab.onclick = function () { if (!SW.all_blocked && !confirm('모든 매장의 AI 통화를 막을까요?')) return; swCall({ action: 'all_block', on: !SW.all_blocked }).then(function (j) { if (j.ok) SW.all_blocked = j.all_blocked; render(); }); };
+  c.appendChild(ab);
+  var t = el('table'); t.style.cssText = 'width:100%;margin-top:14px;border-collapse:collapse';
+  SW.shops.forEach(function (s) {
+    var tr = el('tr'); tr.style.borderTop = '1px solid #e5e7eb';
+    var a = el('td', null, s.name + ' (' + s.code + ')'); a.style.padding = '10px 6px'; tr.appendChild(a);
+    var st2 = el('td', null, s.on ? '켜짐' : '꺼짐'); st2.style.cssText = 'padding:10px 6px;font-weight:700;color:' + (s.on ? '#15803d' : '#6b7280'); tr.appendChild(st2);
+    var bt = el('td'); var b = el('button', 'btn' + (s.on ? ' gray' : ''), s.on ? '끄기' : '켜기'); b.style.margin = '0'; b.style.padding = '8px 14px';
+    b.onclick = function () { b.disabled = true; swCall({ action: 'set', code: s.code, on: !s.on }).then(function (j) { if (j.ok) s.on = j.on; else toastSw('바꾸지 못했어요'); render(); }); };
+    bt.appendChild(b); tr.appendChild(bt); t.appendChild(tr);
+  });
+  c.appendChild(t); v.appendChild(c);
+}
+function toastSw(m) { alert(m); }
+var VIEWS = { aisw: vAiSw, dash: vDash, calls: vCalls, staff: vStaff, sms: vSms, book: vBook, cost: vCost, shops: vShops };
 function render() {
   if (!DATA) return;
   var tb = $('tabs'); tb.innerHTML = '';
