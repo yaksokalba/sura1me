@@ -65,6 +65,12 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px
 .cin textarea{flex:1;max-height:110px}
 .cin .sb2{width:76px;height:48px;border-radius:12px;border:0;background:var(--pri);color:var(--priTx);font-size:16px;font-weight:700;cursor:pointer}
 .cin .sb2:disabled{opacity:.4}
+.cb.seen{align-self:stretch;background:#e7f8ee;border:2px solid var(--ok);color:#0b6b36;font-weight:700;text-align:center;animation:seenpop .5s ease}
+@media (prefers-color-scheme:dark){.cb.seen{background:#10301f;color:#7be3a6}}
+@keyframes seenpop{0%{transform:scale(.92);opacity:.4}60%{transform:scale(1.04)}100%{transform:scale(1);opacity:1}}
+#flash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,rgba(18,161,80,.55),rgba(18,161,80,.0) 70%);opacity:0;z-index:50}
+#flash.on{animation:flashg 1.6s ease-out}
+@keyframes flashg{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
 </style>
 </head>
 <body>
@@ -147,6 +153,42 @@ function apiAi(body){   // 문자 채팅은 별도 작은 서버 기능(qr-ai)�
     .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ return {s:r.status,d:j}; }); })
     .catch(function(){ return {s:0,d:{}}; });
 }
+var SEEN = {ko:'직원분이 확인했습니다',en:'Our staff has confirmed your request',ja:'スタッフが確認しました',zh:'工作人员已确认',th:'เจ้าหน้าที่รับทราบแล้ว',vi:'Nhân viên đã xác nhận',mn:'Ажилтан баталгаажууллаа',ru:'Сотрудник подтвердил запрос'};
+var pend = [], audioCtx = null;
+function beepPrime(){ try{ var AC = window.AudioContext || window.webkitAudioContext; if(AC){ audioCtx = audioCtx || new AC(); if(audioCtx.state==='suspended') audioCtx.resume(); } }catch(e){} }
+function beep(){
+  try{
+    var AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    audioCtx = audioCtx || new AC(); if(audioCtx.state==='suspended') audioCtx.resume();
+    [[880,0],[1175,.18]].forEach(function(f){
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + f[1];
+      o.type = 'sine'; o.frequency.value = f[0]; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.35,t0+.03); g.gain.exponentialRampToValueAtTime(0.0001,t0+.3);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0+.32);
+    });
+  }catch(e){}
+}
+function seenEffect(){
+  var f = document.getElementById('flash');
+  if(!f){ f = document.createElement('div'); f.id = 'flash'; document.body.appendChild(f); }
+  f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  beep(); try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+}
+function markSeen(id){
+  var hit = false;
+  tlog.forEach(function(m){ if(m.rid===id && !m.seen){ m.seen = true; m.text = '✓ ' + SEEN[lang]; hit = true; } });
+  pend = pend.filter(function(x){ return x!==id; });
+  if(hit){ seenEffect(); if(view==='main') render(); }
+}
+function pollSeen(){
+  if(poll) return;
+  poll = setInterval(function(){
+    if(!pend.length){ clearInterval(poll); poll = null; return; }
+    if(document.hidden) return;
+    pend.slice().forEach(function(id){
+      api({action:'qr_status', id:id}).then(function(r){ if(r.s===200 && r.d.found && r.d.acked) markSeen(id); });
+    });
+  }, 3000);
+}
 function stopPoll(){ if(poll){ clearInterval(poll); poll = null; } }
 function startPoll(){
   stopPoll();
@@ -181,14 +223,14 @@ function render(){
 }
 /* ---- 손님 AI 문자 채팅 (말은 손님 폰이 글자로 바꿈 → 요금은 글자 값만) ---- */
 function textSend(q){
-  q = String(q||'').trim(); if(!q || tbusy) return;
+  q = String(q||'').trim(); if(!q || tbusy) return; beepPrime();
   tlog.push({me:true, text:q}); tbusy = true; tinput = ''; render();
   var hist = tlog.slice(0,-1).filter(function(m){ return !m.note; }).slice(-6).map(function(m){ return {r:m.me?'u':'a', t:m.text}; });
   apiAi({q:q, h:hist}).then(function(r){
     tbusy = false;
     if(r.s===200 && r.d.ok){
       tlog.push({me:false, text:r.d.a});
-      if(r.d.sent) tlog.push({me:false, note:true, text:'✓ '+t('aiTool')});
+      if(r.d.sent){ tlog.push({me:false, note:true, text:'✓ '+t('aiTool'), rid:r.d.id||''}); if(r.d.id){ pend.push(r.d.id); pollSeen(); try{ beepPrime(); }catch(e){} } }
     } else if(r.s===429 && r.d.error==='limit'){
       tlog.push({me:false, note:true, text:tx('limit')});
     } else if(r.s===429){
@@ -204,7 +246,7 @@ function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 �
   wrap.appendChild(h('div','hint', tx('hint')));
   var box = h('div'); box.id = 'cl';
   box.appendChild(h('div','cb st', tx('hello')));
-  tlog.forEach(function(m){ box.appendChild(h('div','cb ' + (m.me ? 'me' : 'st'), m.text)); });
+  tlog.forEach(function(m){ box.appendChild(h('div','cb ' + (m.me ? 'me' : (m.seen ? 'seen' : 'st')), m.text)); });
   if(tbusy) box.appendChild(h('div','cb st', t('thinking')));
   wrap.appendChild(box);
   var row = h('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:12px;align-items:stretch';
@@ -214,7 +256,7 @@ function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 �
   row.appendChild(inp);
   var col = h('div'); col.style.cssText = 'display:flex;flex-direction:column;gap:6px;width:92px';
   var go = h('button','send', t('aiSend')); go.style.cssText = 'height:auto;flex:1;font-size:15px'; go.disabled = tbusy;
-  go.onclick = function(){ textSend(inp.value); };
+  go.onclick = function(){ beepPrime(); textSend(inp.value); };
   col.appendChild(go); row.appendChild(col); wrap.appendChild(row);
   wrap.appendChild(h('div','hint', t('aiNote')));
   return wrap;
