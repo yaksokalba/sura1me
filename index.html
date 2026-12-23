@@ -841,9 +841,9 @@ function ccLogin(){
   var bk = el('button','big alt','닫기'); bk.onclick = ccClose;
   p.appendChild(ok); p.appendChild(bk); main.appendChild(p);
 }
-function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; calView = false; pgView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
+function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
 function ccShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
 }
 
 /* 말하기 → 글자 (폰 브라우저의 음성 인식) */
@@ -887,6 +887,8 @@ function ccDraw(){
   if(!ccOpen || !ccReady() || qrOpen) return;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   if(pgView && (calView || rmView || trView || recView)) pgView = false;
+  if(jgView && (calView || rmView || trView || recView || pgView)) jgView = false;
+  if(jgView){ jgDraw(main); return; }
   if(pgView){ pgDraw(main); return; }
   if(calView){ calDraw(main); return; }
   if(rmView){ rmDraw(main); return; }
@@ -1508,6 +1510,151 @@ $('calb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) cal
 
 /* ===== 예약 달력 (카운터 '예약' 버튼 · 사장·관리자 전용): 날짜별 총금액 · 드래그 기간 합계 · 한 달 합계 · 카드/이체/현금 · 전화예약 수동 입력 ===== */
 
+/* ===== 정온PMS 연결 (예약 달력 안 '정온 연결' 버튼 · 사장·관리자 전용): 정온 API 키를 서버에 암호화 저장 · 연결 테스트 · 30일 만료 표시. 지금은 빈방·요금 조회만 ===== */
+var jgView = false, JGD = { loaded:false, set:false, property_id:'', key:'', active:true, issued:'', expires:'', days_left:null, last_ok_at:null, last_err:null, last_err_at:null, test:null };
+var JG_ERR = { admin:'관리자 비밀번호가 맞지 않습니다', locked:'비밀번호를 여러 번 틀려 15분간 잠겼습니다', property_id:'숙소 번호(Property ID) 형식이 맞지 않습니다',
+  key_required:'API 키를 넣어 주세요', key_format:'API 키 형식이 맞지 않습니다 (jg_partner_ 로 시작하는 75글자)', issued:'발급일을 확인해 주세요' };
+var JG_WHY = { key_invalid:'키가 맞지 않거나 만료·폐기됐습니다. 정온 관리자 화면에서 새 키를 받아 넣어 주세요.', forbidden:'이 키로는 이 숙소에 접근할 수 없습니다. 숙소 번호가 맞는지 확인하세요.',
+  disabled:'정온에서 아직 이 기능을 켜 주지 않았습니다.', rate_limited:'정온 호출 제한에 걸렸습니다. 1분 뒤 다시 시도하세요.', network:'정온 서버에 연결하지 못했습니다.', bad_request:'요청 형식 오류입니다. 개발자에게 알려 주세요.', upstream:'정온 서버 오류입니다. 잠시 후 다시 시도하세요.', key_invalid_set:'' };
+function jgCall(body){
+  function go(){
+    body.code = code; body.admin = ccPw;
+    return fetch(SUPABASE_URL + '/functions/v1/jg', { method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY }, body:JSON.stringify(body) })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); })
+      .catch(function(){ return { status:0, data:{} }; });
+  }
+  if(ccPw) return go().then(function(r){ if(r.status === 403 || r.status === 429) ccAuthFail(r); return r; });
+  return ccAskPw().then(function(pw){
+    if(!pw) return { status:0, data:{ cancelled:1 } };
+    ccPw = pw; return go().then(function(r){ if(r.status === 403 || r.status === 429) ccAuthFail(r); return r; });
+  });
+}
+function jgOpen(){
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = true; JGD.loaded = false; JGD.test = null;
+  ccDraw(); jgLoad();
+}
+function jgLoad(){
+  jgCall({ action:'get' }).then(function(r){
+    if(!jgView) return;
+    if(r.data && r.data.cancelled){ jgView = false; calShow(); return; }
+    if(r.status === 200 && r.data.ok){ var j = r.data; JGD.loaded = true; JGD.set = !!j.set;
+      ['property_id','key','active','issued','expires','days_left','last_ok_at','last_err','last_err_at'].forEach(function(k){ JGD[k] = j[k] === undefined ? JGD[k] : j[k]; }); ccDraw(); }
+    else if(r.status === 403 || r.status === 429){ /* ccAuthFail 이 처리 */ }
+    else toast('불러오지 못했습니다 – 잠시 후 다시 시도해주세요');
+  });
+}
+function jgKstTime(iso){ if(!iso) return ''; var d = new Date(Date.parse(iso) + 9 * 3600000); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + calPad(d.getUTCHours()) + ':' + calPad(d.getUTCMinutes()); }
+function jgExpiryNote(left, expires){
+  if(left === null || left === undefined) return null;
+  if(left < 0) return { bad:true, t:'정온 API 키가 만료됐습니다 (' + expires + '). 정온 관리자 화면에서 새 키를 받아 넣어 주세요.' };
+  if(left <= 7) return { bad:true, t:'정온 API 키가 ' + left + '일 뒤(' + expires + ') 만료됩니다. 미리 새 키를 받아 넣어 주세요.' };
+  return { bad:false, t:'키 만료 예정일 ' + expires + ' (' + left + '일 남음)' };
+}
+function jgTypes(list){
+  if(!list || !list.length) return '객실 종류가 없습니다.';
+  return list.map(function(t){ return calEsc(t.name || t.code) + ': ' + (t.left > 0 ? t.left + '동 남음' + (t.from ? ' · ' + calWon(t.from) + '~' : '') : '마감'); }).join('<br>');
+}
+function jgDraw(main){
+  var p = el('div', 'panel calp');
+  p.appendChild(el('h2', null, '정온PMS 연결'));
+  if(!JGD.loaded){ p.appendChild(el('p', 'hint', '불러오는 중...')); var b0 = el('button', 'big alt', '뒤로'); b0.onclick = function(){ jgView = false; calShow(); }; p.appendChild(b0); main.appendChild(p); return; }
+  p.appendChild(el('p', 'hint', '정온PMS에서 발급받은 API 키를 넣으면 빈방·요금을 조회해 예약 달력에 표시합니다. 키는 서버에 암호화해 저장되고 저장한 뒤에는 앞뒤 몇 글자만 보입니다. 키를 메신저·메일로 보내지 말고 이 화면에서 바로 입력하세요. 지금은 조회만 되고, 예약 등록·결제는 정온이 켜 준 뒤에 연결합니다.'));
+  var st = el('div'); st.style.cssText = 'margin:10px 0;font-weight:700;line-height:1.6';
+  if(JGD.set){
+    var s = '현재: 연결됨' + (JGD.active ? '' : ' (꺼짐)') + '<br>키 ' + calEsc(JGD.key) + '<br>숙소 번호 ' + calEsc(JGD.property_id);
+    if(JGD.last_ok_at) s += '<br><span class="calmut" style="font-weight:400">마지막 정상 조회 ' + jgKstTime(JGD.last_ok_at) + '</span>';
+    st.innerHTML = s;
+    var ex = jgExpiryNote(JGD.days_left, JGD.expires);
+    if(ex){ var nb = el('div', ex.bad ? 'calwarn' : 'calnote', ex.t); p.appendChild(st); p.appendChild(nb); }
+    else p.appendChild(st);
+    if(JGD.last_err){ p.appendChild(el('div', 'calwarn', '최근 조회 실패(' + jgKstTime(JGD.last_err_at) + '): ' + (JG_WHY[JGD.last_err] || JGD.last_err))); }
+  } else { st.textContent = '아직 정온PMS가 연결되지 않았습니다.'; p.appendChild(st); }
+  p.appendChild(el('label', null, '숙소 번호 (Property ID)'));
+  var ip = el('input'); ip.type = 'text'; ip.autocomplete = 'off'; ip.value = JGD.set ? JGD.property_id : ''; ip.placeholder = '8-4-4-4-12 형식 (예: a4aea710-…)'; p.appendChild(ip);
+  p.appendChild(el('label', null, 'API 키 (jg_partner_…)'));
+  var ik = el('input'); ik.type = 'password'; ik.autocomplete = 'off'; ik.placeholder = JGD.set ? '새 키로 바꿀 때만 입력 (비우면 그대로)' : ''; p.appendChild(ik);
+  p.appendChild(el('label', null, '키 발급일 (정온 관리자 화면에서 발급한 날 · 30일 뒤 만료)'));
+  var id = el('input'); id.type = 'date'; id.value = JGD.set && JGD.issued ? JGD.issued : ''; p.appendChild(id);
+  var msg = el('div', 'hint'); msg.style.marginTop = '10px';
+  var save = el('button', 'big', '연결 확인 후 저장');
+  save.onclick = function(){
+    var b = { action:'set', property_id:ip.value.trim() };
+    if(ik.value.trim()) b.key = ik.value.trim();
+    if(id.value) b.issued = id.value;
+    msg.textContent = '정온에 연결해 보는 중…'; save.disabled = true;
+    jgCall(b).then(function(r){
+      save.disabled = false;
+      if(r.data && r.data.cancelled){ msg.textContent = ''; return; }
+      if(r.status === 200 && r.data.ok){ toast('연결하고 저장했습니다'); JGD.loaded = false; JGD.test = r.data.types || null; ccDraw(); jgLoad(); }
+      else if(r.status === 403 || r.status === 429){ /* ccAuthFail 이 처리 */ }
+      else if(r.data && r.data.error === 'connect') msg.textContent = '연결하지 못해 저장하지 않았습니다. ' + (JG_WHY[r.data.reason] || '');
+      else msg.textContent = JG_ERR[r.data && r.data.error] || '저장하지 못했습니다 – 입력한 내용을 확인해 주세요';
+    });
+  };
+  p.appendChild(save); p.appendChild(msg);
+  if(JGD.set){
+    var tb = el('button', 'big alt', '연결 테스트 (내일 1박 빈방 조회)');
+    var tmsg = el('div', 'hint'); tmsg.style.cssText = 'margin-top:8px;line-height:1.6';
+    if(JGD.test) tmsg.innerHTML = '<b>조회 결과</b><br>' + jgTypes(JGD.test);
+    tb.onclick = function(){
+      tmsg.textContent = '조회 중…'; tb.disabled = true;
+      jgCall({ action:'test' }).then(function(r){
+        tb.disabled = false;
+        if(r.data && r.data.cancelled){ tmsg.textContent = ''; return; }
+        if(r.status === 200 && r.data.ok){ JGD.test = r.data.types; tmsg.innerHTML = '<b>정상 연결 · ' + r.data.search.checkIn + ' 1박 조회</b><br>' + jgTypes(r.data.types); }
+        else if(r.status === 403 || r.status === 429){ /* ccAuthFail 이 처리 */ }
+        else if(r.data && r.data.error === 'expired') tmsg.textContent = '키가 만료됐습니다. 새 키를 넣어 주세요.';
+        else if(r.data && r.data.error === 'off') tmsg.textContent = '연결이 꺼져 있습니다. 새로 저장하면 다시 켜집니다.';
+        else tmsg.textContent = JG_WHY[r.data && r.data.reason] || '조회하지 못했습니다.';
+        jgLoadQuiet();
+      });
+    };
+    p.appendChild(tb); p.appendChild(tmsg);
+    if(JGD.active){
+      var off = el('button', 'big alt', '정온 연결 끄기');
+      off.onclick = function(){ if(!confirm('정온 연결을 끌까요? 끄면 달력에 정온 빈방이 표시되지 않습니다. (키는 지워지지 않습니다)')) return; jgCall({ action:'off' }).then(function(r){ if(r.status === 200 && r.data.ok){ toast('연결을 껐습니다'); JGD.loaded = false; ccDraw(); jgLoad(); } else if(!(r.data && r.data.cancelled) && r.status !== 403 && r.status !== 429) toast('끄지 못했습니다'); }); };
+      p.appendChild(off);
+    }
+  }
+  var bk = el('button', 'big alt', '뒤로'); bk.onclick = function(){ jgView = false; calShow(); }; p.appendChild(bk);
+  main.appendChild(p);
+}
+function jgLoadQuiet(){ jgCall({ action:'get' }).then(function(r){ if(jgView && r.status === 200 && r.data.ok){ var j = r.data; ['last_ok_at','last_err','last_err_at'].forEach(function(k){ JGD[k] = j[k]; }); } }); }
+
+/* 달력의 정온 빈방 표시: 칸 오른쪽 위 점 (초록=정온에 빈방 있음 · 빨강=정온 마감) */
+function jgLoadMonth(month){
+  C.jg = null; C.jgInfo = null;
+  jgCall({ action:'month', month:month }).then(function(r){
+    if(!calView || C.month !== month) return;
+    if(r.data && r.data.cancelled) return;
+    if(r.status === 200 && r.data.ok){ C.jg = r.data.days; C.jgInfo = { ok:true, missing:r.data.missing, limited:r.data.limited, failed:r.data.failed, acct:r.data.acct }; }
+    else if(r.status === 404) C.jgInfo = { none:true };
+    else if(r.status === 409) C.jgInfo = { stop:r.data.error, expires:r.data.expires };
+    else if(r.status === 403 || r.status === 429) return;
+    else C.jgInfo = { fail:(r.data && r.data.reason) || 'upstream' };
+    if(!C.drag) ccDraw();
+  });
+}
+function jgDay(date){
+  var t = C.jg && C.jg[date]; if(!t) return null;
+  var left = 0; t.forEach(function(x){ left += x.left; }); return { left:left, types:t };
+}
+function jgNote(){
+  var i = C.jgInfo;
+  if(!i) return '';
+  if(i.none) return '';
+  var h = '';
+  if(i.stop === 'expired') h += '<div class="calwarn">정온 API 키가 만료됐습니다 (' + calEsc(i.expires || '') + '). 아래 "정온 연결"에서 새 키를 넣어 주세요.</div>';
+  else if(i.stop === 'off') h += '<div class="calnote">정온 연결이 꺼져 있습니다.</div>';
+  else if(i.fail) h += '<div class="calwarn">정온 빈방을 불러오지 못했습니다: ' + calEsc(JG_WHY[i.fail] || '') + '</div>';
+  else if(i.ok){
+    var a = i.acct, ex = a ? jgExpiryNote(a.days_left, a.expires) : null;
+    if(ex && ex.bad) h += '<div class="calwarn">' + calEsc(ex.t) + '</div>';
+    if(i.limited || i.missing) h += '<div class="calnote">정온 호출 제한 때문에 ' + i.missing + '일은 아직 못 불러왔습니다. 1분 뒤 이 화면을 다시 열면 채워집니다.</div>';
+  }
+  return h;
+}
+
 /* ===== PG 연결 (카운터 'PG연결' 버튼 · 사장·관리자 전용): 가게가 계약한 PG 키를 서버에 암호화 저장. 키는 저장 뒤 화면에 다시 안 보임. 관리자 비밀번호는 매번 확인 ===== */
 var pgView = false, PGD = { loaded:false, set:false, provider:'toss', mode:'test', active:true, client_key:'', secret:'', webhook_secret:false, extra:{}, hook:'' };
 var PG_NAME = { toss:'토스페이먼츠', portone_v2:'포트원 V2', portone_v1:'포트원 V1 · 구 아임포트' };
@@ -1534,7 +1681,7 @@ function pgOpen(){
 function pgLoad(){
   pgCall({ action:'get' }).then(function(r){
     if(!pgView) return;
-    if(r.data && r.data.cancelled){ pgView = false; ccShow(); return; }
+    if(r.data && r.data.cancelled){ pgView = false; jgView = false; ccShow(); return; }
     if(r.status === 200 && r.data.ok){
       var j = r.data; PGD.loaded = true; PGD.hook = j.hook || ''; PGD.set = !!j.set;
       if(j.set){ PGD.provider = j.provider; PGD.mode = j.mode; PGD.active = j.active; PGD.client_key = j.client_key || ''; PGD.secret = j.secret || ''; PGD.webhook_secret = !!j.webhook_secret; PGD.extra = j.extra || {}; }
@@ -1548,7 +1695,7 @@ function pgDraw(main){
   p.appendChild(el('h2', null, 'PG 연결'));
   if(!PGD.loaded){
     p.appendChild(el('p', 'hint', '불러오는 중...'));
-    var b0 = el('button', 'big alt', '뒤로'); b0.onclick = function(){ pgView = false; ccShow(); }; p.appendChild(b0); main.appendChild(p); return;
+    var b0 = el('button', 'big alt', '뒤로'); b0.onclick = function(){ pgView = false; jgView = false; ccShow(); }; p.appendChild(b0); main.appendChild(p); return;
   }
   p.appendChild(el('p', 'hint', '가게가 계약한 PG(결제대행사) 키를 넣어 연결합니다. 키는 서버에 암호화해 저장되고, 저장한 뒤에는 앞뒤 몇 글자만 보입니다. 키를 메신저·메일로 보내지 말고 이 화면에서 바로 입력하세요.'));
   var st = el('div', null, PGD.set ? ('현재: ' + (PG_NAME[PGD.provider] || PGD.provider) + ' · ' + (PGD.mode === 'live' ? '실서비스' : '시험') + (PGD.active ? '' : ' · 꺼짐') + ' · 비밀키 ' + PGD.secret + (PGD.webhook_secret ? ' · 웹훅 시크릿 설정됨' : '')) : '아직 PG가 연결되지 않았습니다.');
@@ -1606,7 +1753,7 @@ function pgDraw(main){
     var cp = el('button', 'big alt', '웹훅 주소 복사'); cp.onclick = function(){ try{ navigator.clipboard.writeText(PGD.hook); toast('복사했습니다'); }catch(e){ toast('길게 눌러 직접 복사해 주세요'); } }; hk.appendChild(cp);
     p.appendChild(hk);
   }
-  var bk = el('button', 'big alt', '뒤로'); bk.onclick = function(){ pgView = false; ccShow(); }; p.appendChild(bk);
+  var bk = el('button', 'big alt', '뒤로'); bk.onclick = function(){ pgView = false; jgView = false; ccShow(); }; p.appendChild(bk);
   main.appendChild(p);
 }
 $('pgb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) pgOpen(); else ccLogin(); };
@@ -1621,7 +1768,7 @@ var CAL_SRC = { cc:'콜센터(AI)', manual:'전화·수동', pms:'PMS' };
     '.calrow{display:flex;justify-content:space-between;align-items:center;gap:8px}' +
     '.calline{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #2c2c32;font-size:15px}' +
     '.caltag{font-size:11px;padding:1px 7px;border-radius:8px;color:#fff;white-space:nowrap}' +
-    '.calcell{height:58px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid}' +
+    '.calcell{position:relative;height:58px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid}' +
     '.calcell span{line-height:1.1}' +
     '.calmut{color:#9a9aa3}.calred{color:#ff8a80}' +
     '.calov{position:fixed;left:0;right:0;top:0;bottom:0;z-index:9000;background:rgba(0,0,0,.7);overflow:auto;padding:14px}' +
@@ -1673,7 +1820,7 @@ function calLoad(month){
     if(r.status === 200 && r.data.ok){
       var j = r.data; C.month = j.month; C.rooms = j.rooms; C.catalog = j.catalog; C.exPrice = j.ex_price; C.resv = j.resv; C.pending = j.pending; C.today = j.today; C.loaded = true;
       var inM = C.today.slice(0, 7) === C.month; C.A = C.B = inM ? +C.today.slice(8) : 1; C.MONTH = false; C.SEL = 0;
-      ccDraw();
+      ccDraw(); jgLoadMonth(C.month);
     } else if(r.status === 403 || r.status === 429){ /* ccAuthFail 이 처리 */ }
     else toast('불러오지 못했습니다 – 잠시 후 다시 시도해주세요');
   });
@@ -1685,7 +1832,8 @@ function calDraw(main){
   p.appendChild(el('h2', null, '예약 현황'));
   if(!C.loaded){ p.appendChild(el('p', 'hint', '불러오는 중...')); var b0 = el('button', 'big alt', '뒤로'); b0.onclick = function(){ calView = false; ccShow(); }; p.appendChild(b0); main.appendChild(p); return; }
   var y = +C.month.slice(0, 4), m = +C.month.slice(5), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), N = C.rooms.length, h = '';
-  h += '<div class="calnote">정온PMS 연결 전이라 PMS 예약은 자동으로 들어오지 않습니다. 지금은 콜센터(AI) 예약과 직접 입력한 전화 예약이 보입니다.</div>';
+  h += jgNote();
+  h += '<div class="calnote">' + (C.jgInfo && C.jgInfo.ok ? '정온PMS의 빈방 여부만 점으로 표시합니다 (네이버·OTA 예약 손님 이름은 가져오지 않습니다). 아래 숫자와 금액은 콜센터(AI) 예약과 직접 입력한 전화 예약입니다.' : '정온PMS 연결 전이라 PMS 예약은 자동으로 들어오지 않습니다. 지금은 콜센터(AI) 예약과 직접 입력한 전화 예약이 보입니다.') + '</div>';
   if(C.pending.length){
     h += '<div class="calcard" style="border-color:#d92d20"><div style="font-weight:800;color:#ff8a80">PMS에 아직 등록 안 한 전화 예약 ' + C.pending.length + '건</div><div class="calmut" style="font-size:13px;margin:2px 0 6px">정온PMS에 직접 등록한 뒤 "등록 완료"를 누르세요. 등록 전에는 이중 예약이 생길 수 있습니다.</div>';
     C.pending.forEach(function(q){ h += '<div class="calline"><span>' + calEsc(calRname(q.room_id)) + ' · ' + calEsc(q.guest_name) + '님 · ' + q.checkin.slice(5).replace('-', '/') + ' ' + q.nights + '박</span><button class="chip" data-pd="' + q.id + '" style="padding:5px 12px;font-size:13px">등록 완료</button></div>'; });
@@ -1699,14 +1847,16 @@ function calDraw(main){
   for(var d = 1; d <= days; d++){
     var c = calOcc(calDs(d)).length, t = calAgg(calDs(d), calDs(d)).all, past = calDs(d) < C.today, today = calDs(d) === C.today;
     var bg = c === 0 ? '#000' : (c >= N ? '#1d4ed8' : '#bfdbfe'), fg = c === 0 ? '#fff' : (c >= N ? '#fff' : '#111827'), bd = c === 0 ? '#6b7280' : '#1d4ed8';
-    h += '<div class="calcell" data-d="' + d + '" style="background:' + bg + ';color:' + fg + ';border-color:' + (today ? '#f5a623' : bd) + ';border-width:' + (today ? '3px' : '1px') + (past ? ';opacity:.65' : '') + '"><span style="font-size:13px">' + d + '</span><span style="font-size:12px;font-weight:800">' + c + '/' + N + '</span><span style="font-size:11px">' + calMan(t) + '</span></div>';
+    var jd = jgDay(calDs(d)), dot = jd ? '<i style="position:absolute;top:4px;right:5px;width:8px;height:8px;border-radius:50%;background:' + (jd.left > 0 ? '#22c55e' : '#ef4444') + ';box-shadow:0 0 0 1.5px #000"></i>' : '';
+    h += '<div class="calcell" data-d="' + d + '" style="background:' + bg + ';color:' + fg + ';border-color:' + (today ? '#f5a623' : bd) + ';border-width:' + (today ? '3px' : '1px') + (past ? ';opacity:.65' : '') + '"><span style="font-size:13px">' + d + '</span><span style="font-size:12px;font-weight:800">' + c + '/' + N + '</span><span style="font-size:11px">' + calMan(t) + '</span>' + dot + '</div>';
   }
-  h += '</div><div class="calmut" style="font-size:12px;margin:8px 0">검정=빈 날 · 연한 파랑=일부 예약 · 진한 파랑=만실 · 주황 테두리=오늘</div><div class="calcard" id="caldet"></div>';
+  h += '</div><div class="calmut" style="font-size:12px;margin:8px 0">검정=빈 날 · 연한 파랑=일부 예약 · 진한 파랑=만실 · 주황 테두리=오늘' + (C.jg ? ' · 오른쪽 위 점: 초록=정온에 빈방 있음, 빨강=정온 마감' : '') + '</div><div class="calcard" id="caldet"></div>';
   var box = el('div'); box.innerHTML = h; p.appendChild(box);
   var row = el('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:6px';
   var ba = el('button', 'big', '+ 전화예약 추가'); ba.style.cssText = 'margin-top:0;flex:2;padding:14px;font-size:17px'; ba.onclick = function(){ calForm(null); };
   var bc = el('button', 'big alt', '옵션 가격'); bc.style.cssText = 'margin-top:0;flex:1;padding:14px;font-size:16px'; bc.onclick = calCfg;
   row.appendChild(ba); row.appendChild(bc); p.appendChild(row);
+  var bj = el('button', 'big alt', '정온 연결' + (C.jgInfo && C.jgInfo.ok ? ' ✓' : '')); bj.onclick = jgOpen; p.appendChild(bj);
   var bk = el('button', 'big alt', '뒤로'); bk.onclick = function(){ calView = false; ccShow(); }; p.appendChild(bk);
   main.appendChild(p);
   $('calpm').onclick = function(){ calShift(-1); }; $('calnm').onclick = function(){ calShift(1); };
@@ -1767,6 +1917,8 @@ function calDetail(a, b){
   var used = {}; o.forEach(function(r){ used[r.room_id] = 1; });
   var free = C.rooms.filter(function(r){ return !used[r.id]; }).map(function(r){ return calEsc(r.name); });
   h += '<div class="calmut" style="font-size:13px;border-top:1px solid #2c2c32;padding-top:8px">빈 방 ' + free.length + '동' + (free.length ? ': ' + free.join(', ') : '') + '</div>';
+  var jd2 = jgDay(date);
+  if(jd2) h += '<div style="border-top:1px solid #2c2c32;padding-top:8px;margin-top:6px;font-size:14px;line-height:1.6"><b>정온 빈방</b> <span class="calmut" style="font-size:12px">(성인 2명 기준 · 10분 이내 조회)</span><br>' + jgTypes(jd2.types) + '</div>';
   h += calTodo(date);
   box.innerHTML = h;
   Array.prototype.forEach.call(box.querySelectorAll('[data-r]'), function(x){ x.onclick = function(){ var id = +x.dataset.r; C.SEL = C.SEL === id ? 0 : id; calDetail(a, b); }; });
