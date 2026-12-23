@@ -122,6 +122,7 @@
   <button class="gear" id="ccb" hidden>콜센터</button>
   <button class="gear" id="rmb" hidden>객실</button>
   <button class="gear" id="calb" hidden>예약</button>
+  <button class="gear" id="pgb" hidden>PG연결</button>
   <button class="gear" id="admin" hidden>관리</button>
   <button class="gear" id="gear" hidden>설정</button>
 </header>
@@ -840,9 +841,9 @@ function ccLogin(){
   var bk = el('button','big alt','닫기'); bk.onclick = ccClose;
   p.appendChild(ok); p.appendChild(bk); main.appendChild(p);
 }
-function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; calView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
+function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; calView = false; pgView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
 function ccShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
 }
 
 /* 말하기 → 글자 (폰 브라우저의 음성 인식) */
@@ -885,6 +886,8 @@ function trSpeak(text, lang){
 function ccDraw(){
   if(!ccOpen || !ccReady() || qrOpen) return;
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  if(pgView && (calView || rmView || trView || recView)) pgView = false;
+  if(pgView){ pgDraw(main); return; }
   if(calView){ calDraw(main); return; }
   if(rmView){ rmDraw(main); return; }
   if(trView){ trDraw(main); return; }
@@ -1504,6 +1507,109 @@ $('rmb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) rmSh
 $('calb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) calShow(); else ccLogin(); };
 
 /* ===== 예약 달력 (카운터 '예약' 버튼 · 사장·관리자 전용): 날짜별 총금액 · 드래그 기간 합계 · 한 달 합계 · 카드/이체/현금 · 전화예약 수동 입력 ===== */
+
+/* ===== PG 연결 (카운터 'PG연결' 버튼 · 사장·관리자 전용): 가게가 계약한 PG 키를 서버에 암호화 저장. 키는 저장 뒤 화면에 다시 안 보임. 관리자 비밀번호는 매번 확인 ===== */
+var pgView = false, PGD = { loaded:false, set:false, provider:'toss', mode:'test', active:true, client_key:'', secret:'', webhook_secret:false, extra:{}, hook:'' };
+var PG_NAME = { toss:'토스페이먼츠', portone_v2:'포트원 V2', portone_v1:'포트원 V1 · 구 아임포트' };
+var PG_ERR = { admin:'관리자 비밀번호가 맞지 않습니다', locked:'비밀번호를 여러 번 틀려 15분간 잠겼습니다', provider:'PG 종류를 골라 주세요', secret_required:'비밀키를 넣어 주세요',
+  client_key_required:'클라이언트 키를 넣어 주세요', store_channel_required:'Store ID와 채널 키를 넣어 주세요', imp_required:'가맹점 식별코드와 REST API Key를 넣어 주세요',
+  mode_key_mismatch:'모드와 키 종류가 맞지 않습니다 (시험 모드엔 test_ 키, 실서비스엔 live_ 키)' };
+function pgCall(body){
+  function go(){
+    body.code = code; body.admin = ccPw;
+    return fetch(SUPABASE_URL + '/functions/v1/pg', { method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY }, body:JSON.stringify(body) })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); })
+      .catch(function(){ return { status:0, data:{} }; });
+  }
+  if(ccPw) return go().then(function(r){ if(r.status === 403 || r.status === 429) ccAuthFail(r); return r; });
+  return ccAskPw().then(function(pw){
+    if(!pw) return { status:0, data:{ cancelled:1 } };
+    ccPw = pw; return go().then(function(r){ if(r.status === 403 || r.status === 429) ccAuthFail(r); return r; });
+  });
+}
+function pgOpen(){
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = true; PGD.loaded = false;
+  ccDraw(); pgLoad();
+}
+function pgLoad(){
+  pgCall({ action:'get' }).then(function(r){
+    if(!pgView) return;
+    if(r.data && r.data.cancelled){ pgView = false; ccShow(); return; }
+    if(r.status === 200 && r.data.ok){
+      var j = r.data; PGD.loaded = true; PGD.hook = j.hook || ''; PGD.set = !!j.set;
+      if(j.set){ PGD.provider = j.provider; PGD.mode = j.mode; PGD.active = j.active; PGD.client_key = j.client_key || ''; PGD.secret = j.secret || ''; PGD.webhook_secret = !!j.webhook_secret; PGD.extra = j.extra || {}; }
+      ccDraw();
+    } else if(r.status === 403 || r.status === 429){ /* ccAuthFail 이 처리 */ }
+    else toast('불러오지 못했습니다 – 잠시 후 다시 시도해주세요');
+  });
+}
+function pgDraw(main){
+  var p = el('div', 'panel');
+  p.appendChild(el('h2', null, 'PG 연결'));
+  if(!PGD.loaded){
+    p.appendChild(el('p', 'hint', '불러오는 중...'));
+    var b0 = el('button', 'big alt', '뒤로'); b0.onclick = function(){ pgView = false; ccShow(); }; p.appendChild(b0); main.appendChild(p); return;
+  }
+  p.appendChild(el('p', 'hint', '가게가 계약한 PG(결제대행사) 키를 넣어 연결합니다. 키는 서버에 암호화해 저장되고, 저장한 뒤에는 앞뒤 몇 글자만 보입니다. 키를 메신저·메일로 보내지 말고 이 화면에서 바로 입력하세요.'));
+  var st = el('div', null, PGD.set ? ('현재: ' + (PG_NAME[PGD.provider] || PGD.provider) + ' · ' + (PGD.mode === 'live' ? '실서비스' : '시험') + (PGD.active ? '' : ' · 꺼짐') + ' · 비밀키 ' + PGD.secret + (PGD.webhook_secret ? ' · 웹훅 시크릿 설정됨' : '')) : '아직 PG가 연결되지 않았습니다.');
+  st.style.cssText = 'margin:10px 0;font-weight:700;line-height:1.5'; p.appendChild(st);
+  p.appendChild(el('label', null, 'PG 종류'));
+  var sp = el('select'); [['toss','토스페이먼츠 (직접 계약)'],['portone_v2','포트원 V2 (KG이니시스·NHN KCP·나이스·다날·KICC·스마트로·토스 등)'],['portone_v1','포트원 V1 · 구 아임포트']].forEach(function(o){ var op = el('option', null, o[1]); op.value = o[0]; sp.appendChild(op); });
+  sp.value = PGD.provider; p.appendChild(sp);
+  p.appendChild(el('label', null, '모드'));
+  var sm = el('select'); [['test','시험 (실제 돈 안 나감)'],['live','실서비스']].forEach(function(o){ var op = el('option', null, o[1]); op.value = o[0]; sm.appendChild(op); });
+  sm.value = PGD.mode; p.appendChild(sm);
+  var F = {};
+  function field(group, key, label, secret, val){
+    var w = el('div'); w.appendChild(el('label', null, label));
+    var i = el('input'); i.type = secret ? 'password' : 'text'; i.autocomplete = 'off'; i.value = val || ''; if(secret) i.placeholder = PGD.set ? '바꿀 때만 입력 (비우면 그대로)' : '';
+    w.appendChild(i); F[key] = i; group.appendChild(w);
+  }
+  var gT = el('div'), gP2 = el('div'), gP1 = el('div'), x = PGD.extra || {};
+  field(gT, 'toss_ck', '클라이언트 키 (test_ck_… / live_ck_…)', false, PGD.provider === 'toss' ? PGD.client_key : '');
+  field(gT, 'toss_sk', '시크릿 키 (API 개별 연동 키 test_sk_… / live_sk_…)', true);
+  gT.appendChild(el('p', 'hint', '토스페이먼츠 상점관리자 → 개발자센터 → API 키. 결제위젯 키(gck/gsk)가 아니라 API 개별 연동 키를 넣어 주세요.'));
+  field(gP2, 'po2_store', 'Store ID', false, x.store_id); field(gP2, 'po2_channel', '채널 키 (가게가 쓰는 PG 채널)', false, x.channel_key);
+  field(gP2, 'po2_secret', 'V2 API Secret', true); field(gP2, 'po2_whs', '웹훅 시크릿 (선택, whsec_…)', true);
+  field(gP1, 'po1_imp', '가맹점 식별코드 (imp…)', false, x.imp_code); field(gP1, 'po1_pg', 'PG 구분값 (예: html5_inicis, kcp, nice_v2 — 비우면 기본 PG)', false, x.pg);
+  field(gP1, 'po1_key', 'REST API Key', false, PGD.provider === 'portone_v1' ? PGD.client_key : ''); field(gP1, 'po1_secret', 'REST API Secret', true);
+  p.appendChild(gT); p.appendChild(gP2); p.appendChild(gP1);
+  function showP(){ gT.hidden = sp.value !== 'toss'; gP2.hidden = sp.value !== 'portone_v2'; gP1.hidden = sp.value !== 'portone_v1'; }
+  sp.onchange = showP; showP();
+  var msg = el('div', 'hint'); msg.style.marginTop = '10px';
+  var save = el('button', 'big', '저장');
+  save.onclick = function(){
+    var pv = sp.value, b = { action:'set', provider:pv, mode:sm.value };
+    if(pv === 'toss'){ b.client_key = F.toss_ck.value.trim(); b.secret = F.toss_sk.value.trim(); }
+    if(pv === 'portone_v2'){ b.store_id = F.po2_store.value.trim(); b.channel_key = F.po2_channel.value.trim(); b.secret = F.po2_secret.value.trim(); b.webhook_secret = F.po2_whs.value.trim(); }
+    if(pv === 'portone_v1'){ b.imp_code = F.po1_imp.value.trim(); b.pg = F.po1_pg.value.trim(); b.client_key = F.po1_key.value.trim(); b.secret = F.po1_secret.value.trim(); }
+    if(b.mode === 'live' && !confirm('실서비스 모드로 저장하면 손님 결제가 실제로 청구됩니다. 저장할까요?')) return;
+    msg.textContent = '저장 중…'; save.disabled = true;
+    pgCall(b).then(function(r){
+      save.disabled = false;
+      if(r.data && r.data.cancelled){ msg.textContent = ''; return; }
+      if(r.status === 200 && r.data.ok){ toast('저장했습니다'); PGD.loaded = false; ccDraw(); pgLoad(); }
+      else if(r.status === 403 || r.status === 429){ /* ccAuthFail 이 처리 */ }
+      else msg.textContent = PG_ERR[r.data && r.data.error] || '저장하지 못했습니다 – 입력한 내용을 확인해 주세요';
+    });
+  };
+  p.appendChild(save); p.appendChild(msg);
+  if(PGD.set && PGD.active){
+    var off = el('button', 'big alt', 'PG 결제 끄기');
+    off.onclick = function(){ if(!confirm('PG 결제를 끌까요? 끄면 결제 링크가 나가지 않습니다.')) return; pgCall({ action:'off' }).then(function(r){ if(r.status === 200 && r.data.ok){ toast('PG 결제를 껐습니다'); PGD.loaded = false; ccDraw(); pgLoad(); } else if(!(r.data && r.data.cancelled) && r.status !== 403 && r.status !== 429) toast('끄지 못했습니다'); }); };
+    p.appendChild(off);
+  }
+  if(PGD.hook){
+    var hk = el('div'); hk.style.marginTop = '14px';
+    hk.appendChild(el('p', 'hint', '마지막 단계: PG 관리자 화면에 아래 웹훅 주소를 등록하세요. 토스는 개발자센터 → 웹훅(PAYMENT_STATUS_CHANGED, DEPOSIT_CALLBACK), 포트원은 결제 연동 → 웹훅, 아임포트는 Notification URL입니다. 가상계좌 입금 알림 주소를 하나만 등록할 수 있는 PG는 가게 홈페이지가 이미 쓰고 있지 않은지 먼저 확인하세요.'));
+    var hb = el('div', null, PGD.hook); hb.style.cssText = 'background:#26262c;border:1px dashed #5a5a66;border-radius:10px;padding:10px;font-size:12px;word-break:break-all'; hk.appendChild(hb);
+    var cp = el('button', 'big alt', '웹훅 주소 복사'); cp.onclick = function(){ try{ navigator.clipboard.writeText(PGD.hook); toast('복사했습니다'); }catch(e){ toast('길게 눌러 직접 복사해 주세요'); } }; hk.appendChild(cp);
+    p.appendChild(hk);
+  }
+  var bk = el('button', 'big alt', '뒤로'); bk.onclick = function(){ pgView = false; ccShow(); }; p.appendChild(bk);
+  main.appendChild(p);
+}
+$('pgb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) pgOpen(); else ccLogin(); };
 var calView = false, C = { month:'', rooms:[], catalog:[], exPrice:null, resv:[], pending:[], today:'', A:0, B:0, MONTH:false, SEL:0, drag:false, loaded:false };
 var CAL_PAYS = [['card','카드','#2f6fed'],['bank','이체','#12a150'],['cash','현금','#d98a00'],['due','미결제','#d92d20'],['unset','수단 미지정','#8a8a94']];
 var CAL_SRC = { cc:'콜센터(AI)', manual:'전화·수동', pms:'PMS' };
@@ -2334,7 +2440,7 @@ function runTitle(){
 function openRunning(){
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter'); $('pgb').hidden = (mode !== 'counter');
   runTitle();
   if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); fetchStaff(); } else renderStaff();
 }
@@ -2613,7 +2719,7 @@ function renderSetup(){
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   $('title').textContent = 'Hey Bell';
   $('gear').hidden = true;
-  $('admin').hidden = true; $('ccb').hidden = true; $('rmb').hidden = true; $('calb').hidden = true;
+  $('admin').hidden = true; $('ccb').hidden = true; $('rmb').hidden = true; $('calb').hidden = true; $('pgb').hidden = true;
   var s = el('div','screen');
   s.appendChild(el('label', null, '매장 코드 (가게를 만든 사장님이 정한 코드)'));
   var ci = el('input'); ci.type = 'text'; ci.value = code; ci.placeholder = '예: myshop-2580';
@@ -2894,7 +3000,7 @@ function start(){
   if(!mode || !code){ if(shops.length) renderShops(); else if(code) renderSetup(); else renderWelcome(); return; }
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter'); $('pgb').hidden = (mode !== 'counter');
   runTitle();
   loadCachedConfig();                 // 인터넷이 느려도 마지막 설정으로 바로 표시
   presStaff = {}; srvStaff = []; staffList = {};
