@@ -327,6 +327,19 @@ function vShop(B, v, p) {
   var d = card('하루별 기록'); d.appendChild(table('shopDays', [['day', '날짜', function (r) { return r.day.slice(5); }], ['calls', 'AI 통화', function (r) { return n0(r.calls); }], ['call_sec', '통화(초)', function (r) { return n0(r.call_sec); }], ['call_cost', '추정비용', function (r) { return won(r.call_cost); }], ['msgs_req', '직원호출', function (r) { return n0(r.msgs_req); }], ['msgs_info', '안내', function (r) { return n0(r.msgs_info); }], ['sms_sent', '문자', function (r) { return n0(r.sms_sent); }], ['bookings', '예약', function (r) { return n0(r.bookings); }], ['pg_paid', 'PG결제', function (r) { return n0(r.pg_paid); }]], p.rows)); v.appendChild(d);
   var rc = B.calls.filter(function (x) { return x.shop_code === p.code; }).slice(0, 30);
   if (rc.length) { var r = card('이 업체의 최근 통화'); r.appendChild(table('shopCalls', [['t', '시각', function (x) { return fmtT(x.t); }], ['line', '전화', function (x) { return x.line === 'guest' ? '투숙객폰' : '예약폰'; }], ['sec', '길이', function (x) { return x.sec == null ? '진행중' : x.sec + '초'; }], ['result', '결과', function (x) { return x.result || '-'; }], ['cost', '추정비용', function (x) { return x.cost == null ? '-' : won(x.cost); }]], rc.map(function (x) { return { t: x.started_at, line: x.line, sec: x.seconds, result: x.result, cost: x.cost_won }; }))); v.appendChild(r); }
+  var dz = card('업체 삭제', '되돌릴 수 없어요. 이 업체의 객실·메시지·통화·예약·직원 기기·PG 연결 정보가 모두 지워져요. 결제 기록과 통계 숫자는 남아요.');
+  var db = el('button', 'btn', '이 업체 삭제…'); db.style.cssText = 'background:#dc2626;color:#fff;margin-top:8px';
+  db.onclick = function () {
+    var t = prompt('정말 삭제할까요?\n삭제하려면 업체 코드를 그대로 입력하세요:\n' + p.code);
+    if (t == null) return;
+    if (t.trim().toLowerCase() !== p.code.toLowerCase()) { alert('업체 코드가 달라서 취소했어요.'); return; }
+    db.disabled = true; db.textContent = '삭제 중...';
+    call({ action: 'shop_delete', token: TOKEN, code: p.code, confirm: t.trim() }).then(function (j) {
+      if (j.ok) { alert('삭제했어요.' + ((j.failed || []).length ? '\n(일부 항목은 지우지 못했어요: ' + j.failed.join(', ') + ')' : '')); SHOP = null; TAB = 'shops'; loadStats(); }
+      else { db.disabled = false; db.textContent = '이 업체 삭제…'; alert(j.error === 'login' ? '로그인이 끝났어요. 다시 들어와 주세요.' : '삭제하지 못했어요. (' + (j.error || '오류') + ')'); }
+    });
+  };
+  dz.appendChild(db); v.appendChild(dz);
 }
 
 /* ---- AI 통화 스위치 (매장코드별 켜기/끄기, 처음엔 모두 꺼짐) */
