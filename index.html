@@ -291,7 +291,9 @@ var ccTo = '';
 var staffList = {};   // 직원 폰 고유번호 -> 이름
 var target = '';      // 호출 대상: '' = 전체, 아니면 직원 폰 고유번호
 function trackStaff(){
-  if(mode !== 'staff' || !staffStarted || !channel) return;
+  if(!channel) return;
+  if(mode === 'counter'){ try{ channel.track({ cid:myCid, name:'카운터', role:'counter' }); }catch(e){} return; }   // 카운터도 접속으로 잡힘 (직원 목록에는 안 뜸)
+  if(mode !== 'staff' || !staffStarted) return;
   try{ channel.track({ cid:myCid, name:(myName || '직원').slice(0, 12), role:'staff' }); }catch(e){}
 }
 function readPresence(){
