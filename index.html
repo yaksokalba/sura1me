@@ -992,7 +992,8 @@ function ccDraw(){
     if(!txt){ vs.textContent = emptyMsg; return; }
     vs.textContent = '보내는 중: ' + txt;
     var to = ccTo;
-    var sp = to ? ccPost({ action:'cc_say', text:txt, to:to }) : Promise.all(names.concat(Object.keys(ccRoles).filter(function(k){ return names.indexOf(k) < 0; })).map(function(n){ return ccPost({ action:'cc_say', text:txt, to:n }); })).then(function(rs){ return rs.length && rs.every(function(r){ return r.status === 200; }) ? rs[0] : { status:0 }; });
+    var allN = names.concat(Object.keys(ccRoles).filter(function(k){ return names.indexOf(k) < 0; }));
+    var sp = to ? ccPost({ action:'cc_say', text:txt, to:to }) : !allN.length ? ccPost({ action:'cc_say', text:txt, to:'직원' }) : Promise.all(names.concat(Object.keys(ccRoles).filter(function(k){ return names.indexOf(k) < 0; })).map(function(n){ return ccPost({ action:'cc_say', text:txt, to:n }); })).then(function(rs){ return rs.length && rs.every(function(r){ return r.status === 200; }) ? rs[0] : { status:0 }; });
     sp.then(function(r){ vs.textContent = r.status === 200 ? '✔ ' + (to ? to + '님에게' : '직원에게') + ' 보냈습니다: ' + txt : '보내지 못했습니다 – 다시 시도해주세요'; if(after) after(r.status === 200); });
   }
   var tw = el('div'); tw.style.cssText = 'display:flex;gap:8px;margin:8px 0';
