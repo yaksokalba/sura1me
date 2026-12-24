@@ -1,6 +1,6 @@
 {
-  "name": "헤이콜",
-  "short_name": "헤이콜",
+  "name": "Hey Call",
+  "short_name": "Hey Call",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
