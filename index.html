@@ -1090,7 +1090,7 @@ function ccDraw(){
     var hg = el('div'); hg.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px';
     rmData.forEach(function(rm){
       var c = RM_ST[rm.state] || RM_ST.done;
-      var hb = el('button'); hb.style.cssText = 'border:1px solid #fff;border-radius:8px;padding:10px 4px;text-align:center;background:' + c[1] + ';color:' + c[2];
+      var hb = el('button'); hb.style.cssText = 'border:0;border-radius:10px;padding:10px 4px;text-align:center;background:' + c[1] + ';color:' + c[2];
       var a = el('div', null, rm.text); a.style.cssText = 'font-size:19px;font-weight:800';
       var b = el('div', null, c[0] + (rm.cart ? ' 🛒' : '') + (rm.memo ? ' 📝' : '')); b.style.cssText = 'font-size:14px;font-weight:700;margin-top:2px';
       hb.appendChild(a); hb.appendChild(b);
@@ -1101,7 +1101,7 @@ function ccDraw(){
   }
   }
   p.appendChild(el('div','sep'));
-  var cb2 = el('div'); cb2.style.cssText = 'border:1px solid #fff;border-radius:8px;padding:14px;cursor:pointer';
+  var cb2 = el('div'); cb2.style.cssText = 'border:1px solid #34343c;background:#23232a;border-radius:14px;padding:14px;cursor:pointer';
   cb2.onclick = function(){ calShow(); };
   var ch1 = el('div'); ch1.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between';
   var ch2 = el('h2', null, '예약 · 정온 빈방 ›'); ch2.style.margin = '0'; ch1.appendChild(ch2);
@@ -1113,20 +1113,20 @@ function ccDraw(){
     var cnt = function(d){ var jd = jgDay(d); return jd ? Math.max(0, Math.min(N, N - jd.left)) : calOcc(d).length; };
     var c0 = cnt(C.today), jd0 = jgDay(C.today);
     var big = el('div'); big.style.cssText = 'display:flex;align-items:center;gap:12px;margin:8px 0';
-    var bn = el('b', null, c0 + '/' + N); bn.style.cssText = 'font-size:38px;line-height:1;color:#ffe600';
+    var bn = el('b', null, c0 + '/' + N); bn.style.cssText = 'font-size:38px;line-height:1;color:#f5a623';
     var bt = el('div'); var b1 = el('div', null, c0 === 0 ? '빈 날' : c0 >= N ? '만실' : '일부 예약'); b1.style.cssText = 'font-size:15px;font-weight:700'; bt.appendChild(b1);
-    var bs = el('div', null, jd0 ? '정온 남은 방 ' + jd0.left + '동' : '정온 연결 전 (헤이콜 예약만)'); bs.style.cssText = 'font-size:13px;color:#e5e5e5'; bt.appendChild(bs);
+    var bs = el('div', null, jd0 ? '정온 남은 방 ' + jd0.left + '동' : '정온 연결 전 (헤이콜 예약만)'); bs.style.cssText = 'font-size:13px;color:#9a9aa3'; bt.appendChild(bs);
     big.appendChild(bn); big.appendChild(bt); cb2.appendChild(big);
     var sg = el('div'); sg.style.cssText = 'display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px';
     for(var i = 0; i < 7; i++){
       var dd = calAdd(C.today, i), n = cnt(dd);
-      var cc = n === 0 ? ['#000','#fff','#fff'] : n >= N ? ['#ff3b30','#000','#fff'] : ['#ffa500','#000','#fff'];
-      var cell = el('div'); cell.style.cssText = 'background:' + cc[0] + ';color:' + cc[1] + ';border:1px solid ' + cc[2] + ';border-radius:6px;padding:6px 0;text-align:center;font-size:12px';
+      var cc = n === 0 ? ['#2e2e36','#f2f2f4','#3a3a42'] : n >= N ? ['#d92d20','#fff','#d92d20'] : ['#f5a623','#1b1b1f','#f5a623'];
+      var cell = el('div'); cell.style.cssText = 'background:' + cc[0] + ';color:' + cc[1] + ';border:1px solid ' + cc[2] + ';border-radius:8px;padding:6px 0;text-align:center;font-size:12px';
       cell.appendChild(el('div', null, String(+dd.slice(8)))); var cb = el('b', null, n + '/' + N); cb.style.cssText = 'display:block;font-size:12px'; cell.appendChild(cb);
       sg.appendChild(cell);
     }
     cb2.appendChild(sg);
-    var lg2 = el('div', 'cap', '검정 = 빈 날 · 주황 = 일부 예약 · 빨강 = 만실'); lg2.style.cssText = 'margin-top:8px;text-align:left'; cb2.appendChild(lg2);
+    var lg2 = el('div', 'cap', '회색 = 빈 날 · 주황 = 일부 예약 · 빨강 = 만실'); lg2.style.cssText = 'margin-top:8px;text-align:left'; cb2.appendChild(lg2);
   }
   p.appendChild(cb2);
 
