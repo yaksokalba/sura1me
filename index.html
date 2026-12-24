@@ -894,7 +894,7 @@ function ccLogin(){
 }
 function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
 function ccShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount(); homeCalLoad();
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount(); rmLoad(); homeCalLoad();
 }
 
 /* 말하기 → 글자 (폰 브라우저의 음성 인식) */
@@ -1069,7 +1069,7 @@ function ccDraw(){
     });
   }
 
-  var HOME_SUMMARY = false;   // 객실 청소 요약 (꺼짐). 정온 빈방 달력 요약은 항상 표시
+  var HOME_SUMMARY = true;   // 객실 청소 요약 표시 (false = 숨김)
   if(HOME_SUMMARY){
   p.appendChild(el('div','sep'));
   var hh = el('div'); hh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
