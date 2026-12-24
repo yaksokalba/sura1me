@@ -1351,6 +1351,19 @@ function rmDraw(main){
       g.appendChild(b);
     });
     p.appendChild(g);
+    var memos = rmData.filter(function(x){ return x.memo; });
+    var sm = el('div'); sm.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:10px 12px;margin:12px 0;background:#1c1c21';
+    var st = el('div', null, '📝 메모 한눈에 보기 (' + memos.length + '개)'); st.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:6px'; sm.appendChild(st);
+    if(!memos.length){ var em = el('div', null, '아직 적은 메모가 없습니다. 객실을 눌러 메모를 적어 보세요.'); em.style.cssText = 'font-size:14px;color:#9a9aa3'; sm.appendChild(em); }
+    memos.forEach(function(rm){
+      var r = el('div'); r.style.cssText = 'display:flex;gap:10px;padding:7px 0;border-top:1px solid #2c2c32;cursor:pointer;align-items:flex-start';
+      var n = el('div', null, rm.text); n.style.cssText = 'font-weight:800;font-size:15px;min-width:64px';
+      var t = el('div', null, rm.memo); t.style.cssText = 'font-size:15px;line-height:1.4;white-space:pre-wrap;word-break:break-all;flex:1';
+      r.appendChild(n); r.appendChild(t);
+      r.onclick = function(){ rmSel = rm.id; rmQr = 0; ccDraw(); };
+      sm.appendChild(r);
+    });
+    p.appendChild(sm);
     var cur = rmData.filter(function(x){ return x.id === rmSel; })[0];
     if(cur){
       var box = el('div'); box.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:10px 12px;margin:12px 0;background:#1c1c21';
