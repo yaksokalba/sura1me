@@ -1,6 +1,6 @@
 {
-  "name": "수라일미 호출",
-  "short_name": "수라일미",
+  "name": "헤이콜",
+  "short_name": "헤이콜",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
