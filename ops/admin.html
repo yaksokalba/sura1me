@@ -106,6 +106,7 @@
   </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
 var API = 'https://gddlzjcoavndcrjfbpcb.supabase.co/functions/v1/ops';
@@ -177,7 +178,7 @@ document.addEventListener('keydown', function (e) {
 
 /* ---- 집계 */
 var NUM = ['calls', 'call_sec', 'call_cost', 'calls_reserve', 'calls_guest', 'calls_cb', 'msgs_req', 'msgs_info', 'sms_sent', 'sms_failed', 'bookings', 'bookings_paid', 'bookings_canceled', 'pg_paid', 'pg_amount', 'tr_rows'];
-var TABS = [['dash', '대시보드'], ['calls', 'AI 통화'], ['staff', '직원 호출'], ['sms', '문자'], ['book', '예약·결제'], ['cost', '비용·1만 곳 계산'], ['shops', '업체별'], ['aisw', 'AI 스위치']];
+var TABS = [['dash', '대시보드'], ['calls', 'AI 통화'], ['staff', '직원 호출'], ['sms', '문자'], ['book', '예약·결제'], ['cost', '비용·1만 곳 계산'], ['shops', '업체별'], ['aisw', 'AI 스위치'], ['live', '실시간 접속']];
 function dayKeys(n) { var k = []; for (var i = n - 1; i >= 0; i--) k.push(new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10)); return k; }
 function build() {
   var hide = $('hideTest').checked, days = DATA.days, meta = {};
@@ -356,9 +357,71 @@ function vAiSw(B, v) {
   c.appendChild(t); v.appendChild(c);
 }
 function toastSw(m) { alert(m); }
-var VIEWS = { aisw: vAiSw, dash: vDash, calls: vCalls, staff: vStaff, sms: vSms, book: vBook, cost: vCost, shops: vShops };
+
+/* ---- 실시간 접속 (Supabase Realtime 동시접속): 업체별 채널 'call:<코드>' 를 듣기만 함 (이름을 올리지 않아 접속 수에 안 잡힘) ---- */
+var LIVE = { sb: null, ch: {}, data: {}, on: false };
+function liveStop() {
+  if (!LIVE.sb) return;
+  Object.keys(LIVE.ch).forEach(function (c) { try { LIVE.sb.removeChannel(LIVE.ch[c]); } catch (e) {} });
+  LIVE.ch = {}; LIVE.on = false;
+}
+function liveRead(code) {
+  var ch = LIVE.ch[code], st = {}; try { st = ch.presenceState() || {}; } catch (e) {}
+  var n = 0, names = [];
+  Object.keys(st).forEach(function (k) {
+    if (k.indexOf('hq-') === 0) return;
+    n++;
+    (st[k] || []).forEach(function (m) { if (m && m.name) names.push(String(m.name).slice(0, 12)); });
+  });
+  LIVE.data[code] = { n: n, names: names };
+}
+function liveStart(codes) {
+  if (!window.supabase) return;
+  if (!LIVE.sb) LIVE.sb = window.supabase.createClient('https://gddlzjcoavndcrjfbpcb.supabase.co', KEY);
+  liveStop(); LIVE.on = true;
+  codes.slice(0, 200).forEach(function (code) {
+    var ch = LIVE.sb.channel('call:' + code, { config: { presence: { key: 'hq-' + Math.random().toString(36).slice(2) } } });
+    ch.on('presence', { event: 'sync' }, function () { liveRead(code); liveDraw(); });
+    LIVE.ch[code] = ch; LIVE.data[code] = LIVE.data[code] || { n: 0, names: [] };
+    ch.subscribe();
+  });
+}
+function liveDraw() {
+  var box = $('livebox'); if (!box || TAB !== 'live') return;
+  var codes = Object.keys(LIVE.ch), tot = 0, on = 0;
+  var rows = codes.map(function (c) { var d = LIVE.data[c] || { n: 0, names: [] }; tot += d.n; if (d.n > 0) on++; return { code: c, d: d }; });
+  rows.sort(function (a, b) { return b.d.n - a.d.n || (a.code > b.code ? 1 : -1); });
+  var meta = {}; (DATA.shops || []).forEach(function (x) { meta[x.code] = x; });
+  box.innerHTML = '';
+  var top = el('div'); top.style.cssText = 'display:flex;gap:28px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px';
+  var a = el('div'); a.appendChild(el('div', 'hint', '지금 접속 총수')); var an = el('div', null, String(tot)); an.style.cssText = 'font-size:44px;font-weight:800;line-height:1.1;color:' + (tot ? '#16a34a' : '#6b7280'); a.appendChild(an);
+  var b = el('div'); b.appendChild(el('div', 'hint', '접속 중인 업체')); var bn = el('div', null, on + ' / ' + rows.length + '곳'); bn.style.cssText = 'font-size:26px;font-weight:800'; b.appendChild(bn);
+  top.appendChild(a); top.appendChild(b); box.appendChild(top);
+  rows.forEach(function (r) {
+    var line = el('div'); line.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid #e5e7eb';
+    var dot = el('i'); dot.style.cssText = 'display:block;flex:none;width:14px;height:14px;border-radius:50%;background:' + (r.d.n > 0 ? '#22c55e' : '#d1d5db') + (r.d.n > 0 ? ';box-shadow:0 0 8px #22c55e' : '');
+    var nm = el('div', null, ((meta[r.code] || {}).name || r.code) + ' (' + r.code + ')'); nm.style.cssText = 'flex:1;min-width:0;font-weight:600';
+    var sub = el('div', 'hint', r.d.names.length ? r.d.names.join(', ') : ''); sub.style.cssText = 'font-weight:400;font-size:12px;margin-top:2px'; nm.appendChild(sub);
+    var cn = el('div', null, r.d.n + '명'); cn.style.cssText = 'font-size:20px;font-weight:800;color:' + (r.d.n > 0 ? '#16a34a' : '#9ca3af');
+    line.appendChild(dot); line.appendChild(nm); line.appendChild(cn); box.appendChild(line);
+  });
+}
+function vLive(B, v) {
+  var c = card('실시간 접속 (Supabase 동시접속)', '업체별로 지금 헤이콜 화면(카운터·직원 웹·손님 QR)을 열어 둔 수예요. 초록불 = 접속 중. 안드로이드 앱이 꺼져 있으면 잡히지 않아요.');
+  var box = el('div'); box.id = 'livebox'; c.appendChild(box); v.appendChild(c);
+  var hide = $('hideTest').checked;
+  var codes = (DATA.shops || []).map(function (x) { return x.code; }).filter(function (k) { return !(hide && TEST_RE.test(k)); });
+  if (!codes.length) { box.appendChild(el('div', 'hint', '업체가 없습니다')); return; }
+  if (!window.supabase) { box.appendChild(el('div', 'hint', '인터넷 연결을 확인해 주세요')); return; }
+  var same = LIVE.on && Object.keys(LIVE.ch).sort().join() === codes.slice(0, 200).sort().join();
+  if (!same) liveStart(codes);
+  box.appendChild(el('div', 'hint', '연결 중...'));
+  setTimeout(liveDraw, 1500); liveDraw();
+}
+var VIEWS = { live: vLive, aisw: vAiSw, dash: vDash, calls: vCalls, staff: vStaff, sms: vSms, book: vBook, cost: vCost, shops: vShops };
 function render() {
   if (!DATA) return;
+  if (TAB !== 'live') liveStop();
   var tb = $('tabs'); tb.innerHTML = '';
   TABS.forEach(function (t) { var b = el('button', TAB === t[0] ? 'on' : '', t[1]); b.onclick = function () { go(t[0]); }; tb.appendChild(b); });
   var B = build(), v = $('view'); v.innerHTML = '';
