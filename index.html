@@ -1886,11 +1886,17 @@ function calDraw(main){
   for(var i = 0; i < first; i++) h += '<div></div>';
   for(var d = 1; d <= days; d++){
     var c = calOcc(calDs(d)).length, t = calAgg(calDs(d), calDs(d)).all, past = calDs(d) < C.today, today = calDs(d) === C.today;
-    var bg = c === 0 ? '#000' : (c >= N ? '#1d4ed8' : '#bfdbfe'), fg = c === 0 ? '#fff' : (c >= N ? '#fff' : '#111827'), bd = c === 0 ? '#6b7280' : '#1d4ed8';
-    var jd = jgDay(calDs(d)), dot = jd ? '<i style="position:absolute;top:4px;right:5px;width:8px;height:8px;border-radius:50%;background:' + (jd.left > 0 ? '#22c55e' : '#ef4444') + ';box-shadow:0 0 0 1.5px #000"></i>' : '';
+    var jd = jgDay(calDs(d)), dot = '';
+    if(CAL_SIMPLE){
+      if(jd) c = Math.max(0, Math.min(N, N - jd.left));   // 정온 기준: 예약된 방 = 전체 - 남은 방
+      var bg = c === 0 ? '#000' : (c >= N ? '#b91c1c' : '#f59e0b'), fg = c === 0 ? '#fff' : (c >= N ? '#fff' : '#111827'), bd = c === 0 ? '#6b7280' : (c >= N ? '#ef4444' : '#d97706');
+    } else {
+      var bg = c === 0 ? '#000' : (c >= N ? '#1d4ed8' : '#bfdbfe'), fg = c === 0 ? '#fff' : (c >= N ? '#fff' : '#111827'), bd = c === 0 ? '#6b7280' : '#1d4ed8';
+      dot = jd ? '<i style="position:absolute;top:4px;right:5px;width:8px;height:8px;border-radius:50%;background:' + (jd.left > 0 ? '#22c55e' : '#ef4444') + ';box-shadow:0 0 0 1.5px #000"></i>' : '';
+    }
     h += '<div class="calcell" data-d="' + d + '" style="background:' + bg + ';color:' + fg + ';border-color:' + (today ? '#f5a623' : bd) + ';border-width:' + (today ? '3px' : '1px') + (past ? ';opacity:.65' : '') + '"><span style="font-size:13px">' + d + '</span><span style="font-size:12px;font-weight:800">' + c + '/' + N + '</span><span style="font-size:11px">' + calMan(t) + '</span>' + dot + '</div>';
   }
-  h += '</div><div class="calmut" style="font-size:12px;margin:8px 0">' + (CAL_SIMPLE ? (C.jg ? '오른쪽 위 점: 초록=정온에 빈방 있음, 빨강=정온 마감' : '') : '검정=빈 날 · 연한 파랑=일부 예약 · 진한 파랑=만실 · 주황 테두리=오늘' + (C.jg ? ' · 오른쪽 위 점: 초록=정온에 빈방 있음, 빨강=정온 마감' : '')) + '</div><div class="calcard" id="caldet"></div>';
+  h += '</div><div class="calmut" style="font-size:12px;margin:8px 0">' + (CAL_SIMPLE ? '숫자 = 예약된 방/전체 방(정온 기준) · 검정=빈 날 · 주황=일부 예약 · 빨강=만실' : '검정=빈 날 · 연한 파랑=일부 예약 · 진한 파랑=만실 · 주황 테두리=오늘' + (C.jg ? ' · 오른쪽 위 점: 초록=정온에 빈방 있음, 빨강=정온 마감' : '')) + '</div><div class="calcard" id="caldet"></div>';
   var box = el('div'); box.innerHTML = h; p.appendChild(box);
   var row = el('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:6px';
   var ba = el('button', 'big', '+ 전화예약 추가'); ba.style.cssText = 'margin-top:0;flex:2;padding:14px;font-size:17px'; ba.onclick = function(){ calForm(null); };
@@ -1946,7 +1952,7 @@ function calDetail(a, b){
   if(CAL_SIMPLE){
     if(C.MONTH || a !== b){ box.innerHTML = '<div class="calmut">날짜를 누르면 그날 정온 빈방이 나옵니다.</div>'; return; }
     var dd = calDs(a), jd0 = jgDay(dd);
-    var NN = C.rooms.length, cnt = jd0 ? '<div style="font-size:30px;font-weight:800;margin:4px 0;color:' + (jd0.left > 0 ? '#22c55e' : '#ef4444') + '">' + jd0.left + '/' + NN + ' <span style="font-size:15px;font-weight:700">' + (jd0.left > 0 ? '빈방 있음' : '만실 (마감)') + '</span></div><div class="calmut" style="font-size:12px">정온 남은 방 / 전체 ' + NN + '동</div>' : '';
+    var NN = C.rooms.length, bk0 = jd0 ? Math.max(0, Math.min(NN, NN - jd0.left)) : 0, cnt = jd0 ? '<div style="font-size:30px;font-weight:800;margin:4px 0;color:' + (bk0 >= NN ? '#ef4444' : (bk0 > 0 ? '#f59e0b' : '#fff')) + '">' + bk0 + '/' + NN + ' <span style="font-size:15px;font-weight:700">' + (bk0 >= NN ? '만실' : (bk0 > 0 ? '일부 예약 · 남은 방 ' + jd0.left : '빈 날')) + '</span></div><div class="calmut" style="font-size:12px">예약된 방 / 전체 ' + NN + '동 (정온 기준)</div>' : '';
     box.innerHTML = '<div style="font-weight:800;font-size:17px">' + (+C.month.slice(5)) + '월 ' + a + '일</div>' + cnt + (jd0 ? '<div style="padding-top:6px;font-size:14px;line-height:1.6"><b>정온 빈방</b> <span class="calmut" style="font-size:12px">(성인 2명 기준 · 10분 이내 조회)</span><br>' + jgTypes(jd0.types) + '</div>' : '<div class="calmut" style="padding-top:6px">이 날은 정온 빈방 정보가 없습니다 (정온 연결을 확인하세요).</div>');
     return;
   }
