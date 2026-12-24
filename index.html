@@ -902,7 +902,7 @@ function ccLogin(){
 }
 function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
 function ccShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount(); rmLoad(); homeCalLoad();
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount();
 }
 
 /* 말하기 → 글자 (폰 브라우저의 음성 인식) */
@@ -1077,7 +1077,7 @@ function ccDraw(){
     });
   }
 
-  var HOME_SUMMARY = true;   // 객실 청소 요약 표시 (false = 숨김)
+  var HOME_SUMMARY = false;   // 객실 청소 요약 표시 (false = 숨김)
   if(HOME_SUMMARY){
   p.appendChild(el('div','sep'));
   var hh = el('div'); hh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
@@ -1100,6 +1100,8 @@ function ccDraw(){
     p.appendChild(hg);
   }
   }
+  var HOME_CAL = false;   // 정온 예약 빈방 달력 요약 (false = 숨김)
+  if(HOME_CAL){
   p.appendChild(el('div','sep'));
   var cb2 = el('div'); cb2.style.cssText = 'border:1px solid #34343c;background:#23232a;border-radius:14px;padding:14px;cursor:pointer';
   cb2.onclick = function(){ calShow(); };
@@ -1129,6 +1131,7 @@ function ccDraw(){
     var lg2 = el('div', 'cap', '회색 = 빈 날 · 주황 = 일부 예약 · 빨강 = 만실'); lg2.style.cssText = 'margin-top:8px;text-align:left'; cb2.appendChild(lg2);
   }
   p.appendChild(cb2);
+  }
 
   p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, '손님 QR 화면의 AI 비밀번호 ' + (aiSet === null ? '' : aiSet ? '(설정됨)' : '(꺼짐 – AI 버튼이 열리지 않습니다)')));
