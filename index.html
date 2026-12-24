@@ -780,7 +780,7 @@ function fetchConfig(){
 
 /* ===== 콜센터 (투숙객 응대): 접속한 직원 · 음성 보내기 · AI 통역 — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
-var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, ccSeen = {}, LGN = { vi:'베트남어', en:'영어', zh:'중국어', ja:'일본어', th:'태국어', mn:'몽골어' }, ccPick = '';
+var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, ccSeen = {}, LGN = { vi:'베트남어', en:'영어', zh:'중국어', ja:'일본어', th:'태국어', mn:'몽골어', ru:'러시아어' }, ccPick = '';
 var rmView = false, rmData = null, rmSel = 0, rmQr = 0, rmDraft = {};
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
@@ -986,7 +986,7 @@ function ccDraw(){
       });
       pk.appendChild(el('div', null, '받는 언어 (음성 문자를 자동 번역해 한국어 원문과 함께 보냅니다)')).style.marginTop = '10px';
       var pl = el('div','chips'); pl.style.marginTop = '8px';
-      [['','한국어(번역 안 함)'],['vi','베트남어'],['en','영어'],['zh','중국어'],['ja','일본어'],['th','태국어'],['mn','몽골어']].forEach(function(x){
+      [['','한국어(번역 안 함)'],['vi','베트남어'],['en','영어'],['zh','중국어'],['ja','일본어'],['th','태국어'],['mn','몽골어'],['ru','러시아어']].forEach(function(x){
         var b3 = el('button','chip' + ((ccLangs[ccPick] || '') === x[0] ? ' sel' : ''), x[1]);
         b3.onclick = function(){
           var nm = ccPick;
