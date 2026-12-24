@@ -808,7 +808,12 @@ function ccAlert(m){
 }
 function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 폰으로 갔을 때 카운터에도 알림
   if(mode !== 'counter') return;
-  ccAlert(m);
+  if(m.clean || !m.id || !ccReady()) ccAlert(m);
+  else ccPost({ action:'cc_log' }).then(function(r){   // 카운터가 직원에게 직접 보낸 말('[카운터→이름]')은 카운터에 초록 알림을 띄우지 않음
+    var ms = (r.status === 200 && r.data && r.data.msgs) || [], mine = false;
+    for(var i = 0; i < ms.length; i++) if(String(ms[i].id) === String(m.id)){ mine = String(ms[i].text || '').indexOf('[카운터→') === 0; break; }
+    if(!mine) ccAlert(m);
+  });
   if(ccReady() && ccOpen && !trView) ccLoad();
   if(m.clean && ccReady() && ccOpen && rmView) rmLoad();
   setTimeout(recCount, 1500);
