@@ -737,7 +737,7 @@ function fetchConfig(){
 /* ===== 콜센터 (투숙객 응대): 접속한 직원 · 음성 보내기 · AI 통역 — 카운터를 켠 사람이 사장 ===== */
 var ccPw = '';                 // 관리자 비밀번호 (이 화면을 닫을 때까지만 메모리에 둠)
 var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, ccSeen = {}, LGN = { vi:'베트남어', en:'영어', zh:'중국어', ja:'일본어', th:'태국어', mn:'몽골어' }, ccPick = '';
-var rmView = false, rmData = null, rmSel = 0, rmQr = 0;
+var rmView = false, rmData = null, rmSel = 0, rmQr = 0, rmDraft = {};
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
 var CC_EDIT = { cal_list:1, cal_save:1, cal_cancel:1, cal_pms_done:1, cal_catalog:1, kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
@@ -1309,7 +1309,7 @@ function trDraw(main){
 var RM_ST = { out:['퇴실','#d92d20','#fff'], cleaning:['청소중','#f5b700','#2b2100'], done:['청소완료','#12a150','#fff'], check:['객실체크','#7c3aed','#fff'], 'in':['입실확인','#ec4899','#fff'] };
 function cleanLink(tok){ return new URL('clean/', location.href.split('#')[0].split('?')[0]).href + '?c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(tok); }
 function rmShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = true; calView = false; rmData = null; rmSel = 0; rmQr = 0;
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = true; calView = false; rmData = null; rmSel = 0; rmQr = 0; rmDraft = {};
   ccDraw(); rmLoad();
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; if(rmView) ccDraw(); } });
 }
@@ -1343,7 +1343,7 @@ function rmDraw(main){
       var c = RM_ST[rm.state] || RM_ST.done;
       var b = el('button'); b.style.cssText = 'border:3px solid ' + (rmSel === rm.id ? '#fff' : 'transparent') + ';border-radius:14px;padding:12px 8px;min-height:88px;cursor:pointer;text-align:center;background:' + c[1] + ';color:' + c[2];
       var a = el('div', null, rm.text); a.style.cssText = 'font-size:20px;font-weight:800';
-      var sb = el('div', null, c[0] + (rm.cart ? ' 🛒' : '')); sb.style.cssText = 'font-size:15px;font-weight:700;margin-top:2px';
+      var sb = el('div', null, c[0] + (rm.cart ? ' 🛒' : '') + (rm.memo ? ' 📝' : '')); sb.style.cssText = 'font-size:15px;font-weight:700;margin-top:2px';
       var d = new Date(rm.at); var sub = (rm.by || '') + (rm.at && !isNaN(d) ? ' ' + hhmm(d.getTime()) : '');
       var m = el('div', null, sub); m.style.cssText = 'font-size:12px;opacity:.85;margin-top:2px;min-height:15px';
       b.appendChild(a); b.appendChild(sb); b.appendChild(m);
@@ -1362,6 +1362,22 @@ function rmDraw(main){
         row.appendChild(ch);
       });
       box.appendChild(row);
+      var ml = el('div', null, '메모'); ml.style.cssText = 'font-size:14px;font-weight:700;margin:12px 0 4px'; box.appendChild(ml);
+      var ta = el('textarea'); ta.maxLength = 500; ta.rows = 3; ta.placeholder = '이 객실 메모 (예: 에어컨 소리 확인, 이불 추가)';
+      ta.style.cssText = 'width:100%;box-sizing:border-box;border-radius:10px;border:2px solid #3a3a42;background:#111;color:#fff;padding:8px 10px;font-size:16px;font-family:inherit;resize:vertical';
+      ta.value = (rmDraft[cur.id] !== undefined ? rmDraft[cur.id] : (cur.memo || ''));
+      ta.oninput = function(){ rmDraft[cur.id] = ta.value; };
+      box.appendChild(ta);
+      var ms = el('button','chip','메모 저장');
+      ms.style.marginTop = '6px';
+      ms.onclick = function(){
+        var v = ta.value;
+        ccPost({ action:'rm_memo', room_id:cur.id, memo:v }).then(function(r){
+          if(r.status === 200){ cur.memo = v.trim(); delete rmDraft[cur.id]; toast('메모를 저장했습니다'); ccDraw(); rmLoad(); }
+          else toast('저장하지 못했습니다');
+        });
+      };
+      box.appendChild(ms);
       var row2 = el('div'); row2.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
       if(cur.cart){
         var cb = el('button','chip','🛒 카트 전달 확인');
