@@ -350,6 +350,7 @@ function swCall(b) {
     .then(function (r) { return r.json().catch(function () { return { error: 'server' }; }); }).catch(function () { return { error: 'server' }; });
 }
 function swLoad() { swCall({ action: 'list' }).then(function (j) { if (j.ok) { SW = j; SWMSG = ''; } else SWMSG = j.error === 'login' ? '로그인이 끝났어요. 다시 들어와 주세요.' : '불러오지 못했어요.'; if (TAB === 'aisw') render(); }); }
+var SWEDIT = false, SWSEL = {};
 function vAiSw(B, v) {
   var c = card('AI 통화 스위치', '매장코드별로 AI 통화(콜센터·AI 통역)를 켜고 끕니다. 꺼진 매장은 통화가 시작되지 않아 요금이 나가지 않아요. 직원 호출·예약·메시지는 그대로 됩니다.');
   if (!SW) { c.appendChild(el('div', 'hint', SWMSG || '불러오는 중…')); v.appendChild(c); if (!SWMSG) swLoad(); return; }
@@ -358,9 +359,29 @@ function vAiSw(B, v) {
   var ab = el('button', 'btn gray', SW.all_blocked ? '전체 비상 정지 풀기' : '전체 비상 정지 켜기 (모두 막기)');
   ab.onclick = function () { if (!SW.all_blocked && !confirm('모든 매장의 AI 통화를 막을까요?')) return; swCall({ action: 'all_block', on: !SW.all_blocked }).then(function (j) { if (j.ok) SW.all_blocked = j.all_blocked; render(); }); };
   c.appendChild(ab);
+  var eb = el('div'); eb.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px';
+  if (!SWEDIT) {
+    var e1 = el('button', 'btn gray', '수정 (매장 삭제)'); e1.style.margin = '0'; e1.onclick = function () { SWEDIT = true; SWSEL = {}; render(); }; eb.appendChild(e1);
+  } else {
+    var n = Object.keys(SWSEL).filter(function (k) { return SWSEL[k]; });
+    var e2 = el('button', 'btn', '삭제 확인 (' + n.length + '곳)'); e2.style.cssText = 'margin:0;background:#dc2626'; e2.disabled = !n.length;
+    e2.onclick = function () {
+      if (!confirm('선택한 ' + n.length + '곳을 삭제할까요?\n\n' + n.join('\n') + '\n\n되돌릴 수 없어요. 객실·메시지·통화·예약·직원 기기·PG 연결 정보가 모두 지워져요. (결제 기록·통계 숫자는 남아요)')) return;
+      e2.disabled = true; e2.textContent = '삭제 중...';
+      var failed = [];
+      n.reduce(function (pr, code) { return pr.then(function () { return call({ action: 'shop_delete', token: TOKEN, code: code, confirm: code }).then(function (j) { if (!j.ok) failed.push(code); }); }); }, Promise.resolve()).then(function () {
+        alert(failed.length ? '삭제하지 못한 곳: ' + failed.join(', ') : '삭제했어요.');
+        SWEDIT = false; SWSEL = {}; SW = null; loadStats();
+      });
+    };
+    var e3 = el('button', 'btn gray', '취소'); e3.style.margin = '0'; e3.onclick = function () { SWEDIT = false; SWSEL = {}; render(); };
+    eb.appendChild(e2); eb.appendChild(e3); eb.appendChild(el('span', 'hint', '삭제할 매장을 체크하세요'));
+  }
+  c.appendChild(eb);
   var t = el('table'); t.style.cssText = 'width:100%;margin-top:14px;border-collapse:collapse';
   SW.shops.forEach(function (s) {
     var tr = el('tr'); tr.style.borderTop = '1px solid #e5e7eb';
+    if (SWEDIT) { var ck = el('td'); ck.style.cssText = 'padding:10px 6px;width:34px'; var cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.cssText = 'width:22px;height:22px'; cb.checked = !!SWSEL[s.code]; cb.onchange = function () { SWSEL[s.code] = cb.checked; render(); }; ck.appendChild(cb); tr.appendChild(ck); }
     var a = el('td', null, s.name + ' (' + s.code + ')'); a.style.padding = '10px 6px'; tr.appendChild(a);
     var st2 = el('td', null, s.on ? '켜짐' : '꺼짐'); st2.style.cssText = 'padding:10px 6px;font-weight:700;color:' + (s.on ? '#15803d' : '#6b7280'); tr.appendChild(st2);
     var bt = el('td'); var b = el('button', 'btn' + (s.on ? ' gray' : ''), s.on ? '끄기' : '켜기'); b.style.margin = '0'; b.style.padding = '8px 14px';
