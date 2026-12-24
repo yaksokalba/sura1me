@@ -367,13 +367,15 @@ function liveStop() {
 }
 function liveRead(code) {
   var ch = LIVE.ch[code], st = {}; try { st = ch.presenceState() || {}; } catch (e) {}
-  var n = 0, names = [];
+  var n = 0, names = [], cn = 0, sn = 0;
   Object.keys(st).forEach(function (k) {
     if (k.indexOf('hq-') === 0) return;
     n++;
-    (st[k] || []).forEach(function (m) { if (m && m.name) names.push(String(m.name).slice(0, 12)); });
+    var m0 = (st[k] || [])[0] || {};
+    if (m0.role === 'counter') cn++; else sn++;
+    (st[k] || []).forEach(function (m) { if (m && m.role !== 'counter' && m.name) names.push(String(m.name).slice(0, 12)); });
   });
-  LIVE.data[code] = { n: n, names: names };
+  LIVE.data[code] = { n: n, names: names, cn: cn, sn: sn };
 }
 function liveStart(codes) {
   if (!window.supabase) return;
@@ -388,26 +390,27 @@ function liveStart(codes) {
 }
 function liveDraw() {
   var box = $('livebox'); if (!box || TAB !== 'live') return;
-  var codes = Object.keys(LIVE.ch), tot = 0, on = 0;
-  var rows = codes.map(function (c) { var d = LIVE.data[c] || { n: 0, names: [] }; tot += d.n; if (d.n > 0) on++; return { code: c, d: d }; });
+  var codes = Object.keys(LIVE.ch), tot = 0, on = 0, tc = 0, ts = 0;
+  var rows = codes.map(function (c) { var d = LIVE.data[c] || { n: 0, names: [], cn: 0, sn: 0 }; tot += d.n; tc += d.cn || 0; ts += d.sn || 0; if (d.n > 0) on++; return { code: c, d: d }; });
   rows.sort(function (a, b) { return b.d.n - a.d.n || (a.code > b.code ? 1 : -1); });
   var meta = {}; (DATA.shops || []).forEach(function (x) { meta[x.code] = x; });
   box.innerHTML = '';
   var top = el('div'); top.style.cssText = 'display:flex;gap:28px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px';
   var a = el('div'); a.appendChild(el('div', 'hint', '지금 접속 총수')); var an = el('div', null, String(tot)); an.style.cssText = 'font-size:44px;font-weight:800;line-height:1.1;color:' + (tot ? '#16a34a' : '#6b7280'); a.appendChild(an);
   var b = el('div'); b.appendChild(el('div', 'hint', '접속 중인 업체')); var bn = el('div', null, on + ' / ' + rows.length + '곳'); bn.style.cssText = 'font-size:26px;font-weight:800'; b.appendChild(bn);
-  top.appendChild(a); top.appendChild(b); box.appendChild(top);
+  var c3 = el('div'); c3.appendChild(el('div', 'hint', '내역')); var c3n = el('div', null, '카운터 ' + tc + ' · 웹 직원 ' + ts); c3n.style.cssText = 'font-size:18px;font-weight:700;margin-top:6px'; c3.appendChild(c3n);
+  top.appendChild(a); top.appendChild(b); top.appendChild(c3); box.appendChild(top);
   rows.forEach(function (r) {
     var line = el('div'); line.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid #e5e7eb';
     var dot = el('i'); dot.style.cssText = 'display:block;flex:none;width:14px;height:14px;border-radius:50%;background:' + (r.d.n > 0 ? '#22c55e' : '#d1d5db') + (r.d.n > 0 ? ';box-shadow:0 0 8px #22c55e' : '');
     var nm = el('div', null, ((meta[r.code] || {}).name || r.code) + ' (' + r.code + ')'); nm.style.cssText = 'flex:1;min-width:0;font-weight:600';
     var sub = el('div', 'hint', r.d.names.length ? r.d.names.join(', ') : ''); sub.style.cssText = 'font-weight:400;font-size:12px;margin-top:2px'; nm.appendChild(sub);
-    var cn = el('div', null, r.d.n + '명'); cn.style.cssText = 'font-size:20px;font-weight:800;color:' + (r.d.n > 0 ? '#16a34a' : '#9ca3af');
-    line.appendChild(dot); line.appendChild(nm); line.appendChild(cn); box.appendChild(line);
+    var cn = el('div', null, r.d.n + '명' + (r.d.n ? ' (카운터 ' + (r.d.cn || 0) + ' · 웹 직원 ' + (r.d.sn || 0) + ')' : '')); cn.style.cssText = 'font-size:20px;font-weight:800;color:' + (r.d.n > 0 ? '#16a34a' : '#9ca3af');
+    cn.style.fontSize = '15px'; cn.style.textAlign = 'right'; line.appendChild(dot); line.appendChild(nm); line.appendChild(cn); box.appendChild(line);
   });
 }
 function vLive(B, v) {
-  var c = card('실시간 접속 (Supabase 동시접속)', '업체별로 지금 헤이콜 화면(카운터·직원 웹·손님 QR)을 열어 둔 수예요. 초록불 = 접속 중. 안드로이드 앱이 꺼져 있으면 잡히지 않아요.');
+  var c = card('실시간 접속 (Supabase 동시접속)', '업체별로 지금 화면을 켜 둔 카운터와 웹(브라우저·홈 화면 앱) 직원 폰의 수예요. 초록불 = 접속 중. 안드로이드 직원 앱(푸시)과 손님 QR·청소 화면은 연결을 열지 않아 세지 않아요. 폰 화면이 꺼지면 접속이 끊겨 빠져요.');
   var box = el('div'); box.id = 'livebox'; c.appendChild(box); v.appendChild(c);
   var hide = $('hideTest').checked;
   var codes = (DATA.shops || []).map(function (x) { return x.code; }).filter(function (k) { return !(hide && TEST_RE.test(k)); });
