@@ -1946,7 +1946,8 @@ function calDetail(a, b){
   if(CAL_SIMPLE){
     if(C.MONTH || a !== b){ box.innerHTML = '<div class="calmut">날짜를 누르면 그날 정온 빈방이 나옵니다.</div>'; return; }
     var dd = calDs(a), jd0 = jgDay(dd);
-    box.innerHTML = '<div style="font-weight:800;font-size:17px">' + (+C.month.slice(5)) + '월 ' + a + '일</div>' + (jd0 ? '<div style="padding-top:6px;font-size:14px;line-height:1.6"><b>정온 빈방</b> <span class="calmut" style="font-size:12px">(성인 2명 기준 · 10분 이내 조회)</span><br>' + jgTypes(jd0.types) + '</div>' : '<div class="calmut" style="padding-top:6px">이 날은 정온 빈방 정보가 없습니다 (정온 연결을 확인하세요).</div>');
+    var NN = C.rooms.length, cnt = jd0 ? '<div style="font-size:30px;font-weight:800;margin:4px 0;color:' + (jd0.left > 0 ? '#22c55e' : '#ef4444') + '">' + jd0.left + '/' + NN + ' <span style="font-size:15px;font-weight:700">' + (jd0.left > 0 ? '빈방 있음' : '만실 (마감)') + '</span></div><div class="calmut" style="font-size:12px">정온 남은 방 / 전체 ' + NN + '동</div>' : '';
+    box.innerHTML = '<div style="font-weight:800;font-size:17px">' + (+C.month.slice(5)) + '월 ' + a + '일</div>' + cnt + (jd0 ? '<div style="padding-top:6px;font-size:14px;line-height:1.6"><b>정온 빈방</b> <span class="calmut" style="font-size:12px">(성인 2명 기준 · 10분 이내 조회)</span><br>' + jgTypes(jd0.types) + '</div>' : '<div class="calmut" style="padding-top:6px">이 날은 정온 빈방 정보가 없습니다 (정온 연결을 확인하세요).</div>');
     return;
   }
   if(C.MONTH || a !== b){ box.innerHTML = '<div class="calmut">하루만 누르면 동별 내역이 나오고, 손님 이름을 누르면 옵션·결제·이불 세트가 펼쳐집니다.</div>'; return; }
