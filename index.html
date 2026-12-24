@@ -1866,21 +1866,22 @@ function calLoad(month){
 }
 function calShift(n){ var y = +C.month.slice(0, 4), m = +C.month.slice(5) - 1 + n, d = new Date(Date.UTC(y, m, 1)); C.loaded = false; ccDraw(); calLoad(d.getUTCFullYear() + '-' + calPad(d.getUTCMonth() + 1)); }
 
+var CAL_SIMPLE = true;   // true: 예약 화면에 달력·정온 빈방·정온 연결만 보임. 나머지(합계·전화예약·옵션 가격 등)는 지우지 않고 감춰 둠 → false 로 바꾸면 전부 다시 보임
 function calDraw(main){
   var p = el('div', 'panel calp');
   p.appendChild(el('h2', null, '예약 현황'));
   if(!C.loaded){ p.appendChild(el('p', 'hint', '불러오는 중...')); var b0 = el('button', 'big alt', '뒤로'); b0.onclick = function(){ calView = false; ccShow(); }; p.appendChild(b0); main.appendChild(p); return; }
   var y = +C.month.slice(0, 4), m = +C.month.slice(5), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), N = C.rooms.length, h = '';
   h += jgNote();
-  h += '<div class="calnote">' + (C.jgInfo && C.jgInfo.ok ? '정온PMS의 빈방 여부만 점으로 표시합니다 (네이버·OTA 예약 손님 이름은 가져오지 않습니다). 아래 숫자와 금액은 콜센터(AI) 예약과 직접 입력한 전화 예약입니다.' : '정온PMS 연결 전이라 PMS 예약은 자동으로 들어오지 않습니다. 지금은 콜센터(AI) 예약과 직접 입력한 전화 예약이 보입니다.') + '</div>';
-  if(C.pending.length){
+  if(!CAL_SIMPLE) h += '<div class="calnote">' + (C.jgInfo && C.jgInfo.ok ? '정온PMS의 빈방 여부만 점으로 표시합니다 (네이버·OTA 예약 손님 이름은 가져오지 않습니다). 아래 숫자와 금액은 콜센터(AI) 예약과 직접 입력한 전화 예약입니다.' : '정온PMS 연결 전이라 PMS 예약은 자동으로 들어오지 않습니다. 지금은 콜센터(AI) 예약과 직접 입력한 전화 예약이 보입니다.') + '</div>';
+  if(!CAL_SIMPLE && C.pending.length){
     h += '<div class="calcard" style="border-color:#d92d20"><div style="font-weight:800;color:#ff8a80">PMS에 아직 등록 안 한 전화 예약 ' + C.pending.length + '건</div><div class="calmut" style="font-size:13px;margin:2px 0 6px">정온PMS에 직접 등록한 뒤 "등록 완료"를 누르세요. 등록 전에는 이중 예약이 생길 수 있습니다.</div>';
     C.pending.forEach(function(q){ h += '<div class="calline"><span>' + calEsc(calRname(q.room_id)) + ' · ' + calEsc(q.guest_name) + '님 · ' + q.checkin.slice(5).replace('-', '/') + ' ' + q.nights + '박</span><button class="chip" data-pd="' + q.id + '" style="padding:5px 12px;font-size:13px">등록 완료</button></div>'; });
     h += '</div>';
   }
-  h += '<div class="calcard" id="calsum" style="margin-top:0"></div>';
-  h += '<div class="calrow" style="margin-bottom:6px"><div class="calrow" style="gap:6px"><button class="chip" id="calpm">◀</button><b style="font-size:18px;min-width:104px;text-align:center">' + y + '년 ' + m + '월</b><button class="chip" id="calnm">▶</button></div><button class="chip sel" id="calmb">한 달 전체 합계</button></div>';
-  h += '<div class="calmut" style="font-size:12px;margin-bottom:6px">날짜를 누르거나 시작일에서 끝일까지 드래그 · 칸 아래 숫자는 그날 총금액(만원)</div><div id="calgrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;touch-action:pan-y;user-select:none;-webkit-user-select:none">';
+  h += '<div class="calcard" id="calsum" style="margin-top:0' + (CAL_SIMPLE ? ';display:none' : '') + '"></div>';
+  h += '<div class="calrow" style="margin-bottom:6px"><div class="calrow" style="gap:6px"><button class="chip" id="calpm">◀</button><b style="font-size:18px;min-width:104px;text-align:center">' + y + '년 ' + m + '월</b><button class="chip" id="calnm">▶</button></div><button class="chip sel" id="calmb" style="' + (CAL_SIMPLE ? 'display:none' : '') + '">한 달 전체 합계</button></div>';
+  h += '<div class="calmut" style="font-size:12px;margin-bottom:6px">' + (CAL_SIMPLE ? '날짜를 누르면 아래에 그날 정온 빈방이 나옵니다' : '날짜를 누르거나 시작일에서 끝일까지 드래그 · 칸 아래 숫자는 그날 총금액(만원)') + '</div><div id="calgrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;touch-action:pan-y;user-select:none;-webkit-user-select:none">';
   ['일','월','화','수','목','금','토'].forEach(function(w, i){ h += '<div style="text-align:center;font-size:12px;color:' + (i === 0 ? '#ff8a80' : '#9a9aa3') + '">' + w + '</div>'; });
   for(var i = 0; i < first; i++) h += '<div></div>';
   for(var d = 1; d <= days; d++){
@@ -1894,7 +1895,7 @@ function calDraw(main){
   var row = el('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:6px';
   var ba = el('button', 'big', '+ 전화예약 추가'); ba.style.cssText = 'margin-top:0;flex:2;padding:14px;font-size:17px'; ba.onclick = function(){ calForm(null); };
   var bc = el('button', 'big alt', '옵션 가격'); bc.style.cssText = 'margin-top:0;flex:1;padding:14px;font-size:16px'; bc.onclick = calCfg;
-  row.appendChild(ba); row.appendChild(bc); p.appendChild(row);
+  row.appendChild(ba); row.appendChild(bc); if(CAL_SIMPLE) row.style.display = 'none'; p.appendChild(row);
   var bj = el('button', 'big alt', '정온 연결' + (C.jgInfo && C.jgInfo.ok ? ' ✓' : '')); bj.onclick = jgOpen; p.appendChild(bj);
   var bk = el('button', 'big alt', '뒤로'); bk.onclick = function(){ calView = false; ccShow(); }; p.appendChild(bk);
   main.appendChild(p);
@@ -1942,6 +1943,12 @@ function calPaint(){
 }
 function calDetail(a, b){
   var box = $('caldet'); if(!box) return;
+  if(CAL_SIMPLE){
+    if(C.MONTH || a !== b){ box.innerHTML = '<div class="calmut">날짜를 누르면 그날 정온 빈방이 나옵니다.</div>'; return; }
+    var dd = calDs(a), jd0 = jgDay(dd);
+    box.innerHTML = '<div style="font-weight:800;font-size:17px">' + (+C.month.slice(5)) + '월 ' + a + '일</div>' + (jd0 ? '<div style="padding-top:6px;font-size:14px;line-height:1.6"><b>정온 빈방</b> <span class="calmut" style="font-size:12px">(성인 2명 기준 · 10분 이내 조회)</span><br>' + jgTypes(jd0.types) + '</div>' : '<div class="calmut" style="padding-top:6px">이 날은 정온 빈방 정보가 없습니다 (정온 연결을 확인하세요).</div>');
+    return;
+  }
   if(C.MONTH || a !== b){ box.innerHTML = '<div class="calmut">하루만 누르면 동별 내역이 나오고, 손님 이름을 누르면 옵션·결제·이불 세트가 펼쳐집니다.</div>'; return; }
   var date = calDs(a), o = calOcc(date).sort(function(x, y){ return x.room_id - y.room_id; }), N = C.rooms.length, beds = 0;
   o.forEach(function(r){ beds += r.ex; });
