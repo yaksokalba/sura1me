@@ -782,7 +782,7 @@ var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, ccS
 var rmView = false, rmData = null, rmSel = 0, rmQr = 0, rmDraft = {};
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
-var CC_EDIT = { cal_list:1, cal_save:1, cal_cancel:1, cal_pms_done:1, cal_catalog:1, kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
+var CC_EDIT = { cal_save:1, cal_cancel:1, cal_pms_done:1, cal_catalog:1, kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_devrevokeall:1 };
 function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
 function ccReady(){ return !!(ccPw || ccDevTok()); }
 function ccPostRaw(body){
@@ -890,7 +890,7 @@ function ccLogin(){
 }
 function ccClose(){ try{ if(tiLive) tiStop(); }catch(e){} ccOpen = false; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; inAdmin = false; onMain = true; try{ speechSynthesis.cancel(); }catch(e){} if(mode === 'counter'){ if(ccReady()) ccShow(); else ccLogin(); } else renderCounter(); }
 function ccShow(){
-  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount(); rmLoad();
+  ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = false; jgView = false; ccMsgs = []; ccDraw(); ccLoad(); recCount(); rmLoad(); homeCalLoad();
 }
 
 /* 말하기 → 글자 (폰 브라우저의 음성 인식) */
@@ -1087,7 +1087,33 @@ function ccDraw(){
     p.appendChild(hg);
   }
   p.appendChild(el('div','sep'));
-  var cb2 = el('button','big alt','📅 예약 · 정온 빈방 달력 ›'); cb2.onclick = function(){ calShow(); };
+  var cb2 = el('div'); cb2.style.cssText = 'border:2px solid #fff;border-radius:8px;padding:14px;cursor:pointer';
+  cb2.onclick = function(){ calShow(); };
+  var ch1 = el('div'); ch1.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between';
+  var ch2 = el('h2', null, '예약 · 정온 빈방 ›'); ch2.style.margin = '0'; ch1.appendChild(ch2);
+  ch1.appendChild(el('span', 'cap', C.homeOk ? (+C.today.slice(5, 7)) + '월 ' + (+C.today.slice(8)) + '일' : ''));
+  cb2.appendChild(ch1);
+  if(!C.homeOk){ cb2.appendChild(el('p','hint', C.homeFail ? '눌러서 달력 열기 ›' : '불러오는 중...')); }
+  else {
+    var N = C.rooms.length || 1;
+    var cnt = function(d){ var jd = jgDay(d); return jd ? Math.max(0, Math.min(N, N - jd.left)) : calOcc(d).length; };
+    var c0 = cnt(C.today), jd0 = jgDay(C.today);
+    var big = el('div'); big.style.cssText = 'display:flex;align-items:center;gap:12px;margin:8px 0';
+    var bn = el('b', null, c0 + '/' + N); bn.style.cssText = 'font-size:38px;line-height:1;color:#ffe600';
+    var bt = el('div'); var b1 = el('div', null, c0 === 0 ? '빈 날' : c0 >= N ? '만실' : '일부 예약'); b1.style.cssText = 'font-size:15px;font-weight:700'; bt.appendChild(b1);
+    var bs = el('div', null, jd0 ? '정온 남은 방 ' + jd0.left + '동' : '정온 연결 전 (헤이콜 예약만)'); bs.style.cssText = 'font-size:13px;color:#e5e5e5'; bt.appendChild(bs);
+    big.appendChild(bn); big.appendChild(bt); cb2.appendChild(big);
+    var sg = el('div'); sg.style.cssText = 'display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px';
+    for(var i = 0; i < 7; i++){
+      var dd = calAdd(C.today, i), n = cnt(dd);
+      var cc = n === 0 ? ['#000','#fff','#fff'] : n >= N ? ['#ff3b30','#000','#fff'] : ['#ffa500','#000','#fff'];
+      var cell = el('div'); cell.style.cssText = 'background:' + cc[0] + ';color:' + cc[1] + ';border:1px solid ' + cc[2] + ';border-radius:6px;padding:6px 0;text-align:center;font-size:12px';
+      cell.appendChild(el('div', null, String(+dd.slice(8)))); var cb = el('b', null, n + '/' + N); cb.style.cssText = 'display:block;font-size:12px'; cell.appendChild(cb);
+      sg.appendChild(cell);
+    }
+    cb2.appendChild(sg);
+    var lg2 = el('div', 'cap', '검정 = 빈 날 · 주황 = 일부 예약 · 빨강 = 만실'); lg2.style.cssText = 'margin-top:8px;text-align:left'; cb2.appendChild(lg2);
+  }
   p.appendChild(cb2);
 
   p.appendChild(el('div','sep'));
@@ -1386,6 +1412,18 @@ function rmShow(){
   ccDraw(); rmLoad();
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; if(rmView) ccDraw(); } });
 }
+function homeCalLoad(){
+  if(!ccDevTok() && !ccPw) return;
+  ccPost({ action:'cal_list' }).then(function(r){
+    if(r.status !== 200 || !r.data || !r.data.ok){ C.homeFail = true; return; }
+    var j = r.data; if(!calView){ C.month = j.month; C.rooms = j.rooms; C.catalog = j.catalog; C.exPrice = j.ex_price; C.resv = j.resv; C.pending = j.pending; C.today = j.today; }
+    C.homeOk = true;
+    jgCall({ action:'month', month:j.month }).then(function(g){
+      if(!calView && g.status === 200 && g.data && g.data.ok){ C.jg = g.data.days; C.jgInfo = { ok:true, missing:g.data.missing, limited:g.data.limited, failed:g.data.failed, failures:g.data.failures || [], acct:g.data.acct }; }
+      if(ccOpen && !calView && !rmView && !trView && !recView && !pgView && !jgView) ccDraw();
+    });
+  });
+}
 function rmLoad(){
   ccPost({ action:'rm_list' }).then(function(r){
     if(r.status === 200 && r.data.rooms){ rmData = r.data.rooms; if(rmView || (ccOpen && !calView && !trView && !recView && !pgView && !jgView)) ccDraw(); }
@@ -1620,12 +1658,12 @@ var JG_WHY = { key_invalid:'키가 맞지 않거나 만료·폐기됐습니다. 
   disabled:'정온에서 아직 이 기능을 켜 주지 않았습니다.', rate_limited:'정온 호출 제한에 걸렸습니다. 1분 뒤 다시 시도하세요.', network:'정온 서버에 연결하지 못했습니다.', bad_request:'요청 형식 오류입니다. 개발자에게 알려 주세요.', upstream:'정온 서버 오류입니다. 잠시 후 다시 시도하세요.', key_invalid_set:'' };
 function jgCall(body){
   function go(){
-    body.code = code; body.admin = ccPw;
+    body.code = code; body.admin = ccPw; var dv = ccDevTok(); if(dv) body.dev = dv;
     return fetch(SUPABASE_URL + '/functions/v1/jg', { method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY }, body:JSON.stringify(body) })
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { status:r.status, data:j }; }); })
       .catch(function(){ return { status:0, data:{} }; });
   }
-  if(ccPw) return go().then(function(r){ if(r.status === 403 || r.status === 429) ccAuthFail(r); return r; });
+  if(ccPw || (body.action === 'month' && ccDevTok())) return go().then(function(r){ if(r.status === 403 || r.status === 429) ccAuthFail(r); return r; });
   return ccAskPw().then(function(pw){
     if(!pw) return { status:0, data:{ cancelled:1 } };
     ccPw = pw; return go().then(function(r){ if(r.status === 403 || r.status === 429) ccAuthFail(r); return r; });
