@@ -70,6 +70,7 @@
 <nav>
   <button data-tab="call" class="on">통화</button>
   <button data-tab="admin">관리</button>
+  <button data-tab="qr">QR</button>
   <button data-tab="logs">기록</button>
 </nav>
 <main>
@@ -106,6 +107,24 @@
       <div id="rooms"></div>
       <button class="btn sub" id="btnAddRoom">객실 추가</button>
     </div>
+    <div class="card">
+      <button class="btn" id="btnSave">저장 (안내 정보)</button>
+      <p class="status" id="saveMsg"></p>
+    </div>
+    <div class="card">
+      <button class="btn sub" id="btnLogout">로그아웃</button>
+    </div>
+  </section>
+
+  <!-- QR 관리 -->
+  <section id="tab-qr" class="hide">
+    <div class="card" id="qrRoomCard">
+      <b>객실 QR (붙이거나 인쇄해서 쓰세요)</b>
+      <p class="hint">손님이 QR을 찍으면 아래 요청 버튼과 AI 상담이 나와요. QR이 새어 나갔다면 "QR 바꾸기"를 누르세요 (이전 QR은 쓸 수 없게 돼요).</p>
+      <div id="qrRooms" class="hint">불러오는 중…</div>
+      <button class="btn sub hide" id="btnQrPrint">전체 QR 인쇄</button>
+      <p class="status" id="qrRoomMsg"></p>
+    </div>
     <div class="card" id="qrCard">
       <b>QR 요청 버튼 (손님이 눌러 직원에게 문자로 전달)</b>
       <p class="hint">손님이 객실 QR을 찍으면 맨 위에 이 버튼들이 보이고, 누르면 직원 폰으로 문자가 가요. AI를 안 써서 비용이 안 들어요. 이름은 한국어로만 적으면 8개 언어(한·영·일·중·태·베·몽·러)로 자동 번역돼요. "수량 선택"은 수건처럼 개수를 고르는 버튼, "누르기만"은 청소처럼 한 번에 요청하는 버튼이에요. 처음엔 비어 있어요.</p>
@@ -113,13 +132,6 @@
       <button class="btn sub" id="btnAddQr">버튼 추가</button>
       <button class="btn" id="btnSaveQr">저장 · 번역</button>
       <p class="status" id="qrMsg"></p>
-    </div>
-    <div class="card">
-      <button class="btn" id="btnSave">저장 (안내 정보)</button>
-      <p class="status" id="saveMsg"></p>
-    </div>
-    <div class="card">
-      <button class="btn sub" id="btnLogout">로그아웃</button>
     </div>
   </section>
 
@@ -206,8 +218,9 @@ $('btnLogout').onclick = function () { localStorage.removeItem('cc_auth'); auth 
 document.querySelectorAll('nav button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['call', 'admin', 'logs'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
+    ['call', 'admin', 'qr', 'logs'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
     if (b.dataset.tab === 'logs') loadLogs();
+    if (b.dataset.tab === 'qr') { loadQrRooms(); loadQrItems(); }
     if (b.dataset.tab === 'admin') api({ action: 'config' }).then(function (j) { if (j.ok) fillAdmin(j); });
   };
 });
@@ -319,12 +332,71 @@ $('btnSaveQr').onclick = function () {
     loadQrItems();
   }).catch(function () { b.disabled = false; $('qrMsg').textContent = '연결이 안 돼요. 다시 눌러 주세요.'; });
 };
+/* ---------------- 객실 QR (보기·링크 복사·켜기/끄기·바꾸기·인쇄) ---------------- */
+var qrRoomsData = [], qrViewId = 0;
+function qrLoadLib(cb) {
+  if (window.qrcode) return cb();
+  var sc = document.createElement('script'); sc.src = '../lib/qrcode.min.js';
+  sc.onload = cb; sc.onerror = function () { $('qrRoomMsg').textContent = 'QR 만드는 도구를 불러오지 못했어요.'; };
+  document.head.appendChild(sc);
+}
+function qrLinkOf(tok) { return new URL('../qr/', location.href.split('#')[0].split('?')[0]).href + '?c=' + encodeURIComponent(auth.code) + '&t=' + encodeURIComponent(tok); }
+function qrSvgOf(url) { var q = window.qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); }
+function drawQrRooms() {
+  var box = $('qrRooms'); box.innerHTML = ''; box.className = '';
+  $('btnQrPrint').classList.toggle('hide', !qrRoomsData.length);
+  if (!qrRoomsData.length) { box.className = 'hint'; box.textContent = '등록된 객실이 없어요.'; return; }
+  qrRoomsData.forEach(function (rm) {
+    var d = document.createElement('div');
+    d.style.cssText = 'border:1px solid #3a3a42;border-radius:10px;padding:8px;margin:8px 0';
+    d.innerHTML = '<div style="font-weight:700;margin-bottom:6px">' + esc(rm.text) + (rm.on ? '' : ' · 꺼짐') + '</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"></div>';
+    var row = d.lastChild;
+    function mk(t, f) { var b = document.createElement('button'); b.className = 'btn sub'; b.type = 'button'; b.textContent = t; b.onclick = f; row.appendChild(b); }
+    mk(qrViewId === rm.id ? 'QR 닫기' : 'QR 보기', function () {
+      if (qrViewId === rm.id) { qrViewId = 0; drawQrRooms(); } else qrLoadLib(function () { qrViewId = rm.id; drawQrRooms(); });
+    });
+    mk('링크 복사', function () {
+      try { navigator.clipboard.writeText(qrLinkOf(rm.token)).then(function () { $('qrRoomMsg').textContent = '복사했어요.'; }); } catch (e) { $('qrRoomMsg').textContent = '복사 실패'; }
+    });
+    mk(rm.on ? '끄기' : '켜기', function () {
+      api({ action: 'cc_qr_room', room_id: rm.id, op: rm.on ? 'off' : 'on' }).then(function (j) {
+        if (j.ok) { rm.on = !rm.on; drawQrRooms(); $('qrRoomMsg').textContent = rm.text + (rm.on ? ' QR 켜짐' : ' QR 꺼짐'); } else $('qrRoomMsg').textContent = '실패했어요.';
+      });
+    });
+    mk('QR 바꾸기', function () {
+      if (!confirm(rm.text + '의 QR을 새로 바꿀까요? 이미 붙여 둔 QR은 쓸 수 없게 돼요.')) return;
+      api({ action: 'cc_qr_room', room_id: rm.id, op: 'rotate' }).then(function (j) {
+        if (j.ok) { $('qrRoomMsg').textContent = '바꿨어요. 새 QR을 다시 인쇄하세요.'; qrViewId = 0; loadQrRooms(); } else $('qrRoomMsg').textContent = '실패했어요.';
+      });
+    });
+    if (qrViewId === rm.id && window.qrcode) {
+      var q = document.createElement('div'); q.style.cssText = 'background:#fff;border-radius:12px;padding:8px;margin-top:10px;max-width:260px';
+      q.innerHTML = qrSvgOf(qrLinkOf(rm.token)); d.appendChild(q);
+      var lk = document.createElement('div'); lk.className = 'hint'; lk.style.cssText = 'font-size:11px;word-break:break-all;margin-top:6px'; lk.textContent = qrLinkOf(rm.token); d.appendChild(lk);
+    }
+    box.appendChild(d);
+  });
+}
+function loadQrRooms() {
+  api({ action: 'cc_qr_get' }).then(function (j) {
+    if (!j.ok) { $('qrRooms').textContent = '불러오지 못했어요 (' + (j.error || j._status) + ')'; return; }
+    qrRoomsData = j.rooms || []; drawQrRooms();
+  });
+}
+$('btnQrPrint').onclick = function () {
+  qrLoadLib(function () {
+    var w = window.open('', '_blank'); if (!w) { $('qrRoomMsg').textContent = '팝업이 막혀 있어요.'; return; }
+    var h = '<html><head><meta charset="utf-8"><title>객실 QR</title><style>body{font-family:sans-serif}.pq{page-break-after:always;text-align:center;padding:30px}.pq svg{width:300px;height:300px}</style></head><body>';
+    qrRoomsData.forEach(function (rm) { if (rm.on) h += '<div class="pq"><h1>' + esc(rm.text) + '</h1>' + qrSvgOf(qrLinkOf(rm.token)) + '<p>QR을 찍어 요청하세요 / Scan to request</p></div>'; });
+    w.document.write(h + '</body></html>'); w.document.close(); w.focus(); setTimeout(function () { w.print(); }, 300);
+  });
+};
 function fillAdmin(j) {
   $('info').value = j.info || '';
   var box = $('rooms'); box.innerHTML = '';
   (j.rooms || []).forEach(function (r) { box.appendChild(roomRow(r)); });
   loadJgRooms();
-  loadQrItems();
 }
 $('btnAddRoom').onclick = function () { $('rooms').appendChild(roomRow({ name: '', cap_std: 2, cap_max: 4, price: 0 })); };
 $('btnSave').onclick = function () {
