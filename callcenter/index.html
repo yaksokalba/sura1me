@@ -406,8 +406,6 @@ var TOOLS = [{ functionDeclarations: [
       room_label: { type: 'STRING', description: '동 번호 숫자만. 예: 101' },
       request: { type: 'STRING', description: '직원이 문자만 보고 바로 처리할 수 있게 한국어로 빠짐없이 정리. 무엇을, 몇 개, 언제까지, 손님 상황. 예: 수건 2개, 지금 바로' },
       urgent: { type: 'BOOLEAN', description: '화재·가스·부상·물 새는 등 긴급이면 true' } }, required: ['room_label', 'request'] } },
-  { name: 'connect_staff', description: '손님이 담당자·사장님과 통화하기를 원하거나, 통장 입금 문의처럼 AI가 처리하지 않는 일일 때 담당자(예약폰) 연결을 요청한다. 운영 시간 밖이면 ok:false(after_hours)가 오니 그 note대로 안내.',
-    parameters: { type: 'OBJECT', properties: { reason: { type: 'STRING', description: '한국어 한 문장: 손님이 무엇 때문에 연결을 원하는지' } }, required: ['reason'] } },
   { name: 'report_call', description: '통화를 마치기 직전에 반드시 한 번 호출해 통화 결과를 사장님께 보고한다.',
     parameters: { type: 'OBJECT', properties: {
       result: { type: 'STRING', enum: ['booked', 'inquiry', 'not_available', 'callback', 'other'] },
@@ -434,7 +432,6 @@ function systemPrompt(s) {
     '모르는 내용은 지어내지 않는다. 아래 펜션 안내와 도구 결과에 있는 것만 말한다. 없으면 "확인 후 연락드리겠습니다"라고 하고 report_call에 needs_callback=true.',
     '',
     '[예약 문의 순서] 입실 날짜·박수·인원 확인 → check_availability → 가능한 객실과 총요금 안내 → 손님이 고르면 휴대폰 번호 확인 → hold_room → 계좌 안내 문자를 보내기 직전에 "계좌이체하실 때 입금하시는 분 성함이 어떻게 되나요?"라고 입금자명을 묻는다(예약하시는 분과 달라도 실제 입금할 분의 이름이며, 이 이름이 입금 자동 확인의 기준이 된다. 복창해 확인받는다) → send_payment_info(method는 transfer, phone에는 손님이 말한 번호, guest_name에 성함) → 성공하면 "결제 안내 문자를 말씀하신 번호로 보냈습니다. 입금이 확인되면 자동으로 확정 문자를 드립니다. 꼭 말씀하신 성함으로 입금해 주세요"라고 안내하고, hold_room 결과의 note대로 방을 잡아둔 시간 또는 "밤이라 방을 잡아두지 못한다"는 점을 솔직히 말한다. 계좌번호는 절대 말로 부르지 않는다(문자로만 보낸다). 번호는 반드시 손님이 불러준 휴대폰 번호를 숫자 단위로 다시 따라 읽어 확인받은 뒤 보낸다. 결과가 ok가 아니면(no_phone, no_name, no_account, sms_unavailable 등) 그 note대로 안내한다. 입금이 확인되기 전에는 절대 "예약 완료·확정"이라고 말하지 않는다. ' + (jgLive ? '' : '카드결제는 아직 준비 중이라고 안내한다.') + '',
-    '[담당자 연결] 손님이 사장님·담당자와 통화하기를 원하면 connect_staff를 호출한다(운영 시간 ' + (s.connect_from || '09:00') + '~' + (s.connect_to || '21:00') + '). 운영 시간 밖이면 연결할 수 없다고 안내하고 담당자가 확인 후 연락한다고 말한다. 연결할 때 이름·연락처는 묻지 않는다(전화번호는 통화 연결 정보로 자동 기록된다). 지금은 바로 연결이 아니라 담당자에게 연결 요청을 보내고 곧 전화드린다고 안내한다.',
     'hold_room이 just_taken이면 "방금 다른 분이 예약하셨어요"라고 하고 다른 객실을 제안한다. 날짜가 애매하면(예: 이번 주 토요일) 정확한 날짜로 바꿔 복창해 확인받는다.',
     '추가 인원 요금은 현장 결제일 수 있으니 안내 정보에 따른다.',
     '',
