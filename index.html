@@ -120,6 +120,11 @@
     header{gap:8px;padding:12px 12px}
     header h1{flex:1 1 calc(100% - 32px);font-size:20px}
     header .gear{flex:1 1 30%;background:#23232a;border-radius:10px;padding:11px 6px;font-size:15px;color:#e4e4ea}
+    header{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:stretch}
+    header h1{grid-column:1/12;grid-row:1;align-self:center}
+    header .dot{grid-column:12;grid-row:1;justify-self:end;align-self:center}
+    header .gear{grid-column:span 4}
+    header:has(#ccb:not([hidden])) .gear:nth-of-type(-n+4){grid-column:span 3}
   }
 </style>
 <style id="hcTheme" media="not all">
@@ -807,7 +812,7 @@ function ccPostRaw(body){
 }
 function ccAskPw(){
   return new Promise(function(resolve){
-    var o = el('div'); o.style.cssText = 'position:fixed;left:0;right:0;top:0;bottom:0;z-index:10000;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px';
+    var o = el('div'); o.style.cssText = 'position:fixed;left:0;right:0;top:0;bottom:0;z-index:10000;background:rgba(0,0,0,.65);display:flex;align-items:flex-start;justify-content:center;padding:12vh 20px 20px';
     var b = el('div'); b.style.cssText = 'background:#1c1c21;border:2px solid #3a3a42;border-radius:16px;padding:18px;width:100%;max-width:340px';
     var t = el('div', null, '수정하려면 관리자 비밀번호가 필요합니다'); t.style.cssText = 'font-size:16px;margin-bottom:10px;line-height:1.4';
     var pw = el('input'); pw.type = 'password'; pw.placeholder = '관리자 비밀번호'; pw.autocomplete = 'off';
