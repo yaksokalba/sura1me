@@ -12,19 +12,23 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Noto Sans JP","Noto Sans SC","Noto Sans Thai",sans-serif}
 .wrap{max-width:520px;margin:0 auto;padding:14px 14px 40px}
-.top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:12px}
+.top{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.tl{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .shop{font-size:14px;color:var(--sub);line-height:1.3}
 .room{font-size:24px;font-weight:800}
-.langs{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:58%}
-.langs button{border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:999px;padding:6px 10px;font-size:13px;cursor:pointer}
+.langs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.langs button{border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:999px;padding:7px 4px;font-size:13px;cursor:pointer;white-space:nowrap;text-align:center}
 .langs button.on{background:var(--pri);color:var(--priTx);border-color:var(--pri)}
-.pill{border-radius:18px;padding:20px 16px;text-align:center;font-size:24px;font-weight:800;margin-bottom:6px}
+.pill{border-radius:18px;padding:16px;text-align:center;font-size:22px;font-weight:800;margin-bottom:4px}
 .pill.out{background:var(--red);color:#fff}
 .pill.cleaning{background:var(--yel);color:#2b2100}
 .pill.done{background:var(--grn);color:#fff}
 .pill.check{background:#7c3aed;color:#fff}
 .pill.in{background:#ec4899;color:#fff}
-.meta{text-align:center;color:var(--sub);font-size:14px;min-height:20px;margin-bottom:14px}
+.meta{text-align:center;color:var(--sub);font-size:14px;min-height:20px;margin-bottom:10px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px}
+.acts .btn{margin-bottom:0;min-height:72px;font-size:17px;line-height:1.25;display:flex;align-items:center;justify-content:center;text-align:center}
+.acts .btn.cart{grid-column:1/-1;min-height:60px}
 .btn{display:block;width:100%;min-height:64px;border-radius:16px;border:0;font-size:20px;font-weight:800;cursor:pointer;margin-bottom:10px;padding:10px 14px}
 .btn:disabled{opacity:.45;cursor:default}
 .btn.start{background:var(--yel);color:#2b2100}
@@ -33,7 +37,7 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-syste
 .btn.inn{background:#ec4899;color:#fff}
 .btn.cart{background:var(--card);color:var(--tx);border:2px solid var(--line)}
 .btn.cart.on{border-color:var(--pri);color:var(--pri)}
-label.l{display:block;font-size:14px;color:var(--sub);margin:16px 0 6px}
+label.l{display:block;font-size:14px;color:var(--sub);margin:14px 0 6px}
 input[type=text]{width:100%;border:1px solid var(--line);border-radius:12px;padding:13px;font-size:16px;background:var(--card);color:var(--tx);font-family:inherit}
 .chat{display:flex;gap:8px}
 .chat button{width:84px;border-radius:12px;border:0;background:var(--pri);color:var(--priTx);font-size:16px;font-weight:700;cursor:pointer}
@@ -94,7 +98,7 @@ function render(){
   app.innerHTML = '';
   if(bad){ app.appendChild(h('div','center', t('bad'))); return; }
   if(!info){ app.appendChild(h('div','center','…')); return; }
-  var top = h('div','top'), l = h('div');
+  var top = h('div','top'), l = h('div','tl');
   l.appendChild(h('div','shop', info.shop)); l.appendChild(h('div','room', info.room));
   var ls = h('div','langs');
   Object.keys(LN).forEach(function(c){
@@ -124,7 +128,7 @@ function render(){
     if(r.s === 200 && r.d.ok){ info.cart = true; toast(t('okCart')); } else toast(r.s === 429 ? t('limit') : t('fail'));
     render();
   }); };
-  app.appendChild(b1); app.appendChild(b2); app.appendChild(bk); app.appendChild(bi); app.appendChild(b3);
+  var acts = h('div','acts'); acts.appendChild(b1); acts.appendChild(b2); acts.appendChild(bk); acts.appendChild(bi); acts.appendChild(b3); app.appendChild(acts);
 
   app.appendChild(h('label','l', t('name')));
   var ni = h('input'); ni.type = 'text'; ni.maxLength = 12; ni.value = nameVal; ni.autocomplete = 'off';
