@@ -106,6 +106,14 @@
       <div id="rooms"></div>
       <button class="btn sub" id="btnAddRoom">객실 추가</button>
     </div>
+    <div class="card" id="qrCard">
+      <b>QR 요청 버튼 (손님이 눌러 직원에게 문자로 전달)</b>
+      <p class="hint">손님이 객실 QR을 찍으면 맨 위에 이 버튼들이 보이고, 누르면 직원 폰으로 문자가 가요. AI를 안 써서 비용이 안 들어요. 이름은 한국어로만 적으면 8개 언어(한·영·일·중·태·베·몽·러)로 자동 번역돼요. "수량 선택"은 수건처럼 개수를 고르는 버튼, "누르기만"은 청소처럼 한 번에 요청하는 버튼이에요. 처음엔 비어 있어요.</p>
+      <div id="qrItems"></div>
+      <button class="btn sub" id="btnAddQr">버튼 추가</button>
+      <button class="btn" id="btnSaveQr">저장 · 번역</button>
+      <p class="status" id="qrMsg"></p>
+    </div>
     <div class="card">
       <button class="btn" id="btnSave">저장 (안내 정보)</button>
       <p class="status" id="saveMsg"></p>
@@ -257,11 +265,66 @@ function loadJgRooms() {
     $('jgMsg').textContent = ci + ' 1박 · 성인 2명 기준 (정온 실시간)';
   }).catch(function () { box.textContent = '정온에 연결하지 못했어요.'; });
 }
+/* ---------------- QR 요청 버튼 (가게마다 직접 추가·수정, 저장하면 8개 언어로 자동 번역) ---------------- */
+var qrRemoved = [];
+function qrRow(it) {
+  var d = document.createElement('div');
+  d.className = 'qrrow'; d.dataset.key = it.key || '';
+  d.style.cssText = 'border:1px solid #3a3a42;border-radius:10px;padding:8px;margin:8px 0';
+  var done = ['en', 'ja', 'zh', 'th', 'vi', 'mn', 'ru'].filter(function (l) { return it['name_' + l]; }).length;
+  var tr = !it.key ? '저장하면 번역돼요' : (done === 7 ? '번역 완료 (8개 언어)' : '번역 ' + (done + 1) + '/8 · 다시 저장하면 이어서 번역');
+  d.innerHTML = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+    '<input data-k="name_ko" maxlength="30" placeholder="버튼 이름 (예: 수건)" value="' + esc(it.name_ko || '') + '" style="flex:1;min-width:140px">' +
+    '<select data-k="kind"><option value="qty"' + (it.kind === 'one' ? '' : ' selected') + '>수량 선택</option><option value="one"' + (it.kind === 'one' ? ' selected' : '') + '>누르기만</option></select>' +
+    '<span data-k="maxw">최대 <input data-k="max_qty" type="number" min="1" max="20" value="' + (it.max_qty || 4) + '" style="width:60px"></span>' +
+    '<label style="white-space:nowrap"><input data-k="active" type="checkbox" ' + (it.active === false ? '' : 'checked') + ' style="width:20px;height:20px"> 사용</label>' +
+    '<button class="btn sub" data-k="del" type="button">삭제</button></div>' +
+    '<div class="hint" style="margin:4px 0 0">' + tr + (it.name_en ? ' · 영어: ' + esc(it.name_en) : '') + '</div>';
+  var kind = d.querySelector('[data-k=kind]'), mw = d.querySelector('[data-k=maxw]');
+  function sync() { mw.style.display = kind.value === 'one' ? 'none' : ''; }
+  kind.onchange = sync; sync();
+  d.querySelector('[data-k=del]').onclick = function () {
+    if (!confirm('"' + (d.querySelector('[data-k=name_ko]').value || '이 버튼') + '" 버튼을 지울까요? (저장해야 반영돼요)')) return;
+    if (d.dataset.key) qrRemoved.push(d.dataset.key);
+    d.remove();
+  };
+  return d;
+}
+function loadQrItems() {
+  api({ action: 'cc_qr_get' }).then(function (j) {
+    if (!j.ok) { $('qrMsg').textContent = '버튼 목록을 불러오지 못했어요 (' + (j.error || j._status) + ')'; return; }
+    qrRemoved = [];
+    var box = $('qrItems'); box.innerHTML = '';
+    (j.items || []).forEach(function (it) { box.appendChild(qrRow(it)); });
+    if (!(j.items || []).length) box.innerHTML = '<p class="hint">아직 버튼이 없어요. "버튼 추가"로 만들어 보세요. 예) 수건, 이불, 청소</p>';
+  });
+}
+$('btnAddQr').onclick = function () {
+  var box = $('qrItems'); var h = box.querySelector('p.hint'); if (h) h.remove();
+  var r = qrRow({ kind: 'qty', max_qty: 4 }); box.appendChild(r); r.querySelector('[data-k=name_ko]').focus();
+};
+$('btnSaveQr').onclick = function () {
+  var items = [];
+  document.querySelectorAll('#qrItems .qrrow').forEach(function (d) {
+    var name = d.querySelector('[data-k=name_ko]').value.trim();
+    if (!name) { if (d.dataset.key) qrRemoved.push(d.dataset.key); return; }
+    items.push({ key: d.dataset.key || undefined, name_ko: name, kind: d.querySelector('[data-k=kind]').value,
+      max_qty: +d.querySelector('[data-k=max_qty]').value || 4, active: d.querySelector('[data-k=active]').checked });
+  });
+  var b = $('btnSaveQr'); b.disabled = true; $('qrMsg').textContent = '저장하고 번역하는 중… (새 버튼은 몇 초 걸려요)';
+  api({ action: 'cc_qr_items_save', items: items, remove: qrRemoved }).then(function (j) {
+    b.disabled = false;
+    if (!j.ok) { $('qrMsg').textContent = '저장 실패 (' + (j.error || j._status) + ')'; return; }
+    $('qrMsg').textContent = j.failed ? '저장했어요. 일부 언어 번역이 안 됐어요 — 잠시 뒤 다시 저장하면 이어서 번역해요.' : '저장했어요. 모든 언어로 번역됐어요.';
+    loadQrItems();
+  }).catch(function () { b.disabled = false; $('qrMsg').textContent = '연결이 안 돼요. 다시 눌러 주세요.'; });
+};
 function fillAdmin(j) {
   $('info').value = j.info || '';
   var box = $('rooms'); box.innerHTML = '';
   (j.rooms || []).forEach(function (r) { box.appendChild(roomRow(r)); });
   loadJgRooms();
+  loadQrItems();
 }
 $('btnAddRoom').onclick = function () { $('rooms').appendChild(roomRow({ name: '', cap_std: 2, cap_max: 4, price: 0 })); };
 $('btnSave').onclick = function () {

@@ -219,8 +219,70 @@ function render(){
   app.appendChild(topBar());
   app.appendChild(h('div','bub', t('greet')));
   if(errMsg) app.appendChild(h('div','msg err', errMsg));
+  var qb = quickBlock(); if(qb) app.appendChild(qb);
   var cb = callBlock(); if(cb) app.appendChild(cb);
   app.appendChild(chatBlock());
+}
+/* ---- 자주 쓰는 요청 버튼 (가게가 콜센터에서 만든 항목 → 누르면 직원 폰에 문자로 전달, AI 안 씀) ---- */
+var picks = {}, qsending = false;
+var QKTX = {
+  ko:{title:'자주 쓰는 요청',send:'직원에게 요청 보내기',more:'다른 요청 보내기'},
+  en:{title:'Quick requests',send:'Send request to staff',more:'Send another request'},
+  ja:{title:'よくあるご依頼',send:'スタッフに依頼を送る',more:'別の依頼を送る'},
+  zh:{title:'常用请求',send:'向工作人员发送请求',more:'发送其他请求'},
+  th:{title:'คำขอที่ใช้บ่อย',send:'ส่งคำขอถึงเจ้าหน้าที่',more:'ส่งคำขออื่น'},
+  vi:{title:'Yêu cầu thường dùng',send:'Gửi yêu cầu cho nhân viên',more:'Gửi yêu cầu khác'},
+  mn:{title:'Түгээмэл хүсэлт',send:'Ажилтанд хүсэлт илгээх',more:'Өөр хүсэлт илгээх'},
+  ru:{title:'Частые запросы',send:'Отправить запрос персоналу',more:'Отправить другой запрос'}
+};
+function QK(){ return QKTX[lang] || QKTX.en; }
+function itemName(it){ var n = it.n || {}; return n[lang] || n.en || n.ko || ''; }
+function quickBlock(){
+  if(!info || !info.items || !info.items.length || info.staff_open === false) return null;
+  var w = h('div');
+  if(status){
+    var st = h('div','status' + (status.acked ? ' ack' : ''));
+    var tt = h('div','t'); tt.appendChild(h('span','dot')); tt.appendChild(h('span',null, status.acked ? t('acked') : t('sent'))); st.appendChild(tt);
+    st.appendChild(h('div','s', status.acked ? t('ackedBy').replace('{n}', status.by || '') : t('sentSub')));
+    w.appendChild(st);
+    var more = h('button','ghost', QK().more);
+    more.onclick = function(){ status = null; sentId = ''; stopPoll(); picks = {}; render(); };
+    w.appendChild(more);
+    return w;
+  }
+  var card = h('div','card'); card.appendChild(h('h3',null,QK().title));
+  var any = false;
+  info.items.forEach(function(it){
+    var row = h('div','row'); row.appendChild(h('div','nm', itemName(it)));
+    var cur = picks[it.key] || 0; if(cur > 0) any = true;
+    if(it.kind === 'one'){
+      var tg = h('button','tog' + (cur ? ' on' : ''), cur ? '✓' : '+');
+      tg.onclick = function(){ picks[it.key] = cur ? 0 : 1; render(); };
+      row.appendChild(tg);
+    } else {
+      var sp = h('div','step');
+      var mi = h('button',null,'−'), nn = h('span','n' + (cur ? '' : ' z'), String(cur)), pl = h('button',null,'+');
+      mi.onclick = function(){ picks[it.key] = Math.max(0, cur - 1); render(); };
+      pl.onclick = function(){ picks[it.key] = Math.min(it.max || 4, cur + 1); render(); };
+      sp.appendChild(mi); sp.appendChild(nn); sp.appendChild(pl); row.appendChild(sp);
+    }
+    card.appendChild(row);
+  });
+  w.appendChild(card);
+  var sb = h('button','send', QK().send); sb.style.marginBottom = '12px'; sb.disabled = !any || qsending;
+  sb.onclick = sendQuick; w.appendChild(sb);
+  return w;
+}
+function sendQuick(){
+  var items = []; Object.keys(picks).forEach(function(k){ if(picks[k] > 0) items.push({key:k, qty:picks[k]}); });
+  if(!items.length || qsending) return; beepPrime(); qsending = true; errMsg = ''; render();
+  api({action:'qr_request', items:items}).then(function(r){
+    qsending = false;
+    if(r.s === 200 && r.d.ok){ sentId = r.d.id; status = {acked:false}; picks = {}; startPoll(); }
+    else if(r.s === 403 && r.d.error === 'staff_closed'){ refreshInfo(); }
+    else { errMsg = t('net'); }
+    render();
+  });
 }
 /* ---- 손님 AI 문자 채팅 (말은 손님 폰이 글자로 바꿈 → 요금은 글자 값만) ---- */
 function textSend(q){
@@ -303,7 +365,7 @@ function boot(){
 }
 boot();
 // 시간이 지나 버튼이 바뀌어야 하면 다시 불러옴 (5분마다, 화면이 다시 보일 때)
-function refreshInfo(){ if(!info || tbusy) return; api({action:'qr_info'}).then(function(r){ if(r.s===200 && r.d.ok){ var ch = r.d.staff_open !== info.staff_open || r.d.tel !== info.tel; info = r.d; if(ch) render(); } }); }
+function refreshInfo(){ if(!info || tbusy) return; api({action:'qr_info'}).then(function(r){ if(r.s===200 && r.d.ok){ var ch = r.d.staff_open !== info.staff_open || r.d.tel !== info.tel || JSON.stringify(r.d.items) !== JSON.stringify(info.items); info = r.d; if(ch) render(); } }); }
 setInterval(refreshInfo, 300000);
 document.addEventListener('visibilitychange', function(){ if(!document.hidden) refreshInfo(); });
 })();
