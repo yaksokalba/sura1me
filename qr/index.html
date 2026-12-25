@@ -30,6 +30,17 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-syste
 .step .n{min-width:30px;text-align:center;font-size:20px;font-weight:700}
 .step .n.z{color:var(--sub);font-weight:500}
 .tog{min-width:92px;height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--tx);font-size:15px;font-weight:600;cursor:pointer;padding:0 12px}
+.qgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 6px}
+.qbtn{min-height:64px;border-radius:16px;border:2px solid var(--line);background:var(--bg);color:var(--tx);font-size:17px;font-weight:700;cursor:pointer;padding:8px 10px;line-height:1.25;word-break:break-word;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.qbtn:active{transform:scale(.97);border-color:var(--pri)}
+.qbtn small{display:block;font-size:11px;font-weight:500;color:var(--sub);margin-top:2px}
+.qsheet{position:fixed;left:0;right:0;top:0;bottom:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.qsheet .bx{background:var(--card);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.qsheet .tt{font-size:20px;font-weight:700;text-align:center;margin-bottom:12px}
+.qsheet .ctl{display:flex;align-items:center;justify-content:center;gap:18px;margin:10px 0 16px}
+.qsheet .ctl button{width:64px;height:64px;border-radius:18px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font-size:32px;cursor:pointer}
+.qsheet .ctl .n{min-width:48px;text-align:center;font-size:34px;font-weight:700}
+.qsheet .x{width:100%;margin-top:8px;height:44px;border:0;background:none;color:var(--sub);font-size:15px;cursor:pointer}
 .tog.on{border-color:var(--pri);background:var(--pri);color:var(--priTx)}
 label.l{display:block;font-size:14px;color:var(--sub);margin:12px 0 6px}
 textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;background:var(--bg);color:var(--tx);resize:none;font-family:inherit}
@@ -224,16 +235,16 @@ function render(){
   app.appendChild(chatBlock());
 }
 /* ---- 자주 쓰는 요청 버튼 (가게가 콜센터에서 만든 항목 → 누르면 직원 폰에 문자로 전달, AI 안 씀) ---- */
-var picks = {}, qsending = false;
+var picks = {}, qsending = false, qsheet = null;
 var QKTX = {
-  ko:{title:'자주 쓰는 요청',send:'직원에게 요청 보내기',more:'다른 요청 보내기'},
-  en:{title:'Quick requests',send:'Send request to staff',more:'Send another request'},
-  ja:{title:'よくあるご依頼',send:'スタッフに依頼を送る',more:'別の依頼を送る'},
-  zh:{title:'常用请求',send:'向工作人员发送请求',more:'发送其他请求'},
-  th:{title:'คำขอที่ใช้บ่อย',send:'ส่งคำขอถึงเจ้าหน้าที่',more:'ส่งคำขออื่น'},
-  vi:{title:'Yêu cầu thường dùng',send:'Gửi yêu cầu cho nhân viên',more:'Gửi yêu cầu khác'},
-  mn:{title:'Түгээмэл хүсэлт',send:'Ажилтанд хүсэлт илгээх',more:'Өөр хүсэлт илгээх'},
-  ru:{title:'Частые запросы',send:'Отправить запрос персоналу',more:'Отправить другой запрос'}
+  ko:{title:'자주 쓰는 요청',send:'직원에게 요청 보내기',more:'다른 요청 보내기',hold:'길게 누르면 수량을 정할 수 있어요',cancel:'취소'},
+  en:{title:'Quick requests',send:'Send request to staff',more:'Send another request',hold:'Press and hold to choose a quantity',cancel:'Cancel'},
+  ja:{title:'よくあるご依頼',send:'スタッフに依頼を送る',more:'別の依頼を送る',hold:'長押しで数量を選べます',cancel:'キャンセル'},
+  zh:{title:'常用请求',send:'向工作人员发送请求',more:'发送其他请求',hold:'长按可选择数量',cancel:'取消'},
+  th:{title:'คำขอที่ใช้บ่อย',send:'ส่งคำขอถึงเจ้าหน้าที่',more:'ส่งคำขออื่น',hold:'กดค้างเพื่อเลือกจำนวน',cancel:'ยกเลิก'},
+  vi:{title:'Yêu cầu thường dùng',send:'Gửi yêu cầu cho nhân viên',more:'Gửi yêu cầu khác',hold:'Nhấn giữ để chọn số lượng',cancel:'Hủy'},
+  mn:{title:'Түгээмэл хүсэлт',send:'Ажилтанд хүсэлт илгээх',more:'Өөр хүсэлт илгээх',hold:'Урт дарж тоо ширхэг сонгоно',cancel:'Болих'},
+  ru:{title:'Частые запросы',send:'Отправить запрос персоналу',more:'Отправить другой запрос',hold:'Удерживайте, чтобы выбрать количество',cancel:'Отмена'}
 };
 function QK(){ return QKTX[lang] || QKTX.en; }
 function itemName(it){ var n = it.n || {}; return n[lang] || n.en || n.ko || ''; }
@@ -251,31 +262,43 @@ function quickBlock(){
     return w;
   }
   var card = h('div','card'); card.appendChild(h('h3',null,QK().title));
-  var any = false;
+  var grid = h('div','qgrid'); var hasQty = false;
   info.items.forEach(function(it){
-    var row = h('div','row'); row.appendChild(h('div','nm', itemName(it)));
-    var cur = picks[it.key] || 0; if(cur > 0) any = true;
-    if(it.kind === 'one'){
-      var tg = h('button','tog' + (cur ? ' on' : ''), cur ? '✓' : '+');
-      tg.onclick = function(){ picks[it.key] = cur ? 0 : 1; render(); };
-      row.appendChild(tg);
-    } else {
-      var sp = h('div','step');
-      var mi = h('button',null,'−'), nn = h('span','n' + (cur ? '' : ' z'), String(cur)), pl = h('button',null,'+');
-      mi.onclick = function(){ picks[it.key] = Math.max(0, cur - 1); render(); };
-      pl.onclick = function(){ picks[it.key] = Math.min(it.max || 4, cur + 1); render(); };
-      sp.appendChild(mi); sp.appendChild(nn); sp.appendChild(pl); row.appendChild(sp);
+    var b = h('button','qbtn', itemName(it)); b.type = 'button';
+    var qty = it.kind !== 'one' && (it.max || 4) > 1; if(qty) hasQty = true;
+    var timer = null, fired = false;
+    function clear(){ if(timer){ clearTimeout(timer); timer = null; } }
+    if(qty){
+      b.onpointerdown = function(){ fired = false; clear(); timer = setTimeout(function(){ fired = true; timer = null; try{ if(navigator.vibrate) navigator.vibrate(30); }catch(e){} qsheet = {it:it, n:2}; render(); }, 500); };
+      b.onpointerup = clear; b.onpointerleave = clear; b.onpointercancel = clear;
+      b.oncontextmenu = function(e){ e.preventDefault(); };
     }
-    card.appendChild(row);
+    b.onclick = function(){ if(fired){ fired = false; return; } sendQuick([{key:it.key, qty:1}]); };
+    grid.appendChild(b);
   });
+  card.appendChild(grid);
+  if(hasQty) card.appendChild(h('div','hint', QK().hold));
   w.appendChild(card);
-  var sb = h('button','send', QK().send); sb.style.marginBottom = '12px'; sb.disabled = !any || qsending;
-  sb.onclick = sendQuick; w.appendChild(sb);
+  if(qsheet){
+    var it = qsheet.it, mx = it.max || 4;
+    var ov = h('div','qsheet'), bx = h('div','bx'); ov.appendChild(bx);
+    bx.appendChild(h('div','tt', itemName(it)));
+    var ctl = h('div','ctl');
+    var mi = h('button',null,'\u2212'), nn = h('span','n', String(qsheet.n)), pl = h('button',null,'+');
+    mi.onclick = function(){ qsheet.n = Math.max(1, qsheet.n - 1); render(); };
+    pl.onclick = function(){ qsheet.n = Math.min(mx, qsheet.n + 1); render(); };
+    ctl.appendChild(mi); ctl.appendChild(nn); ctl.appendChild(pl); bx.appendChild(ctl);
+    var sb = h('button','send', QK().send); sb.disabled = qsending;
+    sb.onclick = function(){ var q = qsheet; qsheet = null; sendQuick([{key:q.it.key, qty:q.n}]); };
+    bx.appendChild(sb);
+    var cx = h('button','x', QK().cancel); cx.onclick = function(){ qsheet = null; render(); }; bx.appendChild(cx);
+    ov.onclick = function(e){ if(e.target === ov){ qsheet = null; render(); } };
+    w.appendChild(ov);
+  }
   return w;
 }
-function sendQuick(){
-  var items = []; Object.keys(picks).forEach(function(k){ if(picks[k] > 0) items.push({key:k, qty:picks[k]}); });
-  if(!items.length || qsending) return; beepPrime(); qsending = true; errMsg = ''; render();
+function sendQuick(items){
+  if(!items || !items.length || qsending) return; beepPrime(); qsending = true; errMsg = ''; render();
   api({action:'qr_request', items:items}).then(function(r){
     qsending = false;
     if(r.s === 200 && r.d.ok){ sentId = r.d.id; status = {acked:false}; picks = {}; startPoll(); }
