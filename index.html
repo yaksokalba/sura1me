@@ -1653,7 +1653,7 @@ function qrDraw(){
   /* 2) 손님 요청 버튼 추가·수정·삭제 (한글로만 적으면 8개 언어로 자동 번역) */
   p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, '손님 요청 버튼 (QR 찍으면 맨 위에 나와요)'));
-  p.appendChild(el('p','hint','한글 이름만 적으면 8개 언어(한·영·일·중·태·베·몽·러)로 자동 번역됩니다. 손님이 누르면 직원 폰으로 바로 전달되고 AI는 쓰지 않습니다. "수량 선택"은 손님이 길게 누르면 +/−로 개수를 정해요. "누르기만"은 청소처럼 한 번에 요청해요.'));
+  p.appendChild(el('p','hint','한글 이름만 적으면 8개 언어(한·영·일·중·태·베·몽·러)로 자동 번역됩니다. 손님이 누르면 직원 폰으로 바로 전달되고 AI는 쓰지 않습니다. "수량 선택"은 손님이 버튼을 누르면 +/−로 개수를 정하고 보내기를 눌러요. "누르기만"은 청소처럼 개수 없이 보내기만 눌러요.'));
   var items = qrData.items = qrData.items || [];
   if(!items.length) p.appendChild(el('p','hint','아직 버튼이 없습니다. 아래 "버튼 추가"로 만들어 보세요. 예) 수건, 이불, 청소'));
   items.forEach(function(it, ix){
