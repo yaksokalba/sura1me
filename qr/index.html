@@ -153,13 +153,13 @@ var app = document.getElementById('app');
 function t(k){ return T[lang][k]; }
 function h(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
 function api(body){
-  body.code = CODE; body.t = TOKEN; body.lang = lang;
+  body.code = CODE; body.t = TOKEN; if(!body.lang) body.lang = lang;
   return fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Authorization:'Bearer '+KEY},body:JSON.stringify(body)})
     .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ return {s:r.status,d:j}; }); })
     .catch(function(){ return {s:0,d:{}}; });
 }
 function apiAi(body){   // 문자 채팅은 별도 작은 서버 기능(qr-ai)을 거침
-  body.code = CODE; body.t = TOKEN; body.lang = lang;
+  body.code = CODE; body.t = TOKEN; if(!body.lang) body.lang = lang;
   return fetch(API.replace(/cc-api$/,'qr-ai'),{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Authorization:'Bearer '+KEY},body:JSON.stringify(body)})
     .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ return {s:r.status,d:j}; }); })
     .catch(function(){ return {s:0,d:{}}; });
@@ -301,7 +301,35 @@ function sendQuick(items){
   });
 }
 /* ---- 손님 AI 문자 채팅 (말은 손님 폰이 글자로 바꿈 → 요금은 글자 값만) ---- */
+var STFTX = {
+  ko:{ph:'직원에게 보낼 메시지를 입력하세요',hint:'쓰신 글은 AI 없이 직원 폰으로 바로 전달됩니다. 직원 폰 언어에 맞게 번역돼요.'},
+  en:{ph:'Type a message for the staff',hint:'Your message goes straight to the staff phone (no AI), translated into their language.'},
+  ja:{ph:'スタッフへのメッセージを入力',hint:'メッセージはAIを使わずスタッフの携帯へ直接届き、スタッフの言語に翻訳されます。'},
+  zh:{ph:'请输入给工作人员的留言',hint:'留言不经AI，直接发送到工作人员手机，并翻译成对方的语言。'},
+  th:{ph:'พิมพ์ข้อความถึงเจ้าหน้าที่',hint:'ข้อความจะส่งตรงถึงมือถือเจ้าหน้าที่โดยไม่ผ่าน AI และแปลเป็นภาษาของเจ้าหน้าที่'},
+  vi:{ph:'Nhập tin nhắn cho nhân viên',hint:'Tin nhắn được gửi thẳng đến điện thoại nhân viên (không qua AI) và dịch sang ngôn ngữ của họ.'},
+  mn:{ph:'Ажилтанд зориулсан зурвас бичнэ үү',hint:'Зурвас AI-гүйгээр ажилтны утсанд шууд очиж, тэдний хэл рүү орчуулагдана.'},
+  ru:{ph:'Введите сообщение для персонала',hint:'Сообщение уходит прямо на телефон персонала (без ИИ) и переводится на их язык.'}
+};
+function hasHangul(x){ return /[\u3131-\u318e\uac00-\ud7a3]/.test(x); }
+function staffMode(){ return !!(info && info.staff_open !== false); }
+function staffSend(q){
+  q = String(q||'').trim().slice(0,120); if(!q || tbusy) return; beepPrime();
+  tlog.push({me:true, text:q}); tbusy = true; tinput = ''; render();
+  var L = hasHangul(q) ? 'ko' : (lang === 'ko' ? 'en' : lang);
+  api({action:'qr_request', items:[], memo:q, lang:L}).then(function(r){
+    tbusy = false;
+    if(r.s===200 && r.d.ok){
+      tlog.push({me:false, note:true, text:'✓ '+t('aiTool'), rid:r.d.id||''});
+      if(r.d.id){ pend.push(r.d.id); pollSeen(); }
+    } else if(r.s===403 && r.d.error==='staff_closed'){
+      tlog.push({me:false, note:true, text:t('aiFail')}); refreshInfo();
+    } else { tlog.push({me:false, note:true, text:t('aiFail')}); }
+    render();
+  });
+}
 function textSend(q){
+  if(staffMode()) return staffSend(q);
   q = String(q||'').trim(); if(!q || tbusy) return; beepPrime();
   tlog.push({me:true, text:q}); tbusy = true; tinput = ''; render();
   var hist = tlog.slice(0,-1).filter(function(m){ return !m.note; }).slice(-6).map(function(m){ return {r:m.me?'u':'a', t:m.text}; });
@@ -353,14 +381,14 @@ function callBlock(){   // 직원 호출 시간 밖: 안내 + (전화걸기 시�
 }
 function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 채팅 (비밀번호 없음, 하루 한도 있음)
   var wrap = h('div'); wrap.style.marginTop = '14px';
-  wrap.appendChild(h('div','hint', tx('hint')));
+  wrap.appendChild(h('div','hint', staffMode() ? (STFTX[lang]||STFTX.en).hint : tx('hint')));
   var box = h('div'); box.id = 'cl';
   box.appendChild(h('div','cb st', tx('hello')));
   tlog.forEach(function(m){ box.appendChild(h('div','cb ' + (m.me ? 'me' : (m.seen ? 'seen' : 'st')), m.text)); });
   if(tbusy) box.appendChild(h('div','cb st', t('thinking')));
   wrap.appendChild(box);
   var row = h('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:12px;align-items:stretch';
-  var inp = h('textarea'); inp.rows = 2; inp.maxLength = 300; inp.placeholder = t('aiPh'); inp.value = tinput;
+  var inp = h('textarea'); inp.rows = 2; inp.maxLength = staffMode() ? 120 : 300; inp.placeholder = staffMode() ? (STFTX[lang]||STFTX.en).ph : t('aiPh'); inp.value = tinput;
   inp.style.flex = '1'; inp.oninput = function(){ tinput = inp.value; };
   inp.onkeydown = function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); textSend(inp.value); } };
   row.appendChild(inp);
@@ -368,7 +396,7 @@ function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 �
   var go = h('button','send', t('aiSend')); go.style.cssText = 'height:auto;flex:1;font-size:15px'; go.disabled = tbusy;
   go.onclick = function(){ beepPrime(); textSend(inp.value); };
   col.appendChild(go); row.appendChild(col); wrap.appendChild(row);
-  wrap.appendChild(h('div','hint', t('aiNote')));
+  if(!staffMode()) wrap.appendChild(h('div','hint', t('aiNote')));
   return wrap;
 }
 /* ---- 손님 AI 실시간 음성 (직원 호출은 한국어 문자로 전달됨) ---- */
