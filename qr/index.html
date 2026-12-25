@@ -361,21 +361,21 @@ var LIMITTX = {
   ru:'Лимит текстовых вопросов к ИИ на сегодня исчерпан. Попробуйте завтра.'
 };
 var CALLTX = {
-  ko:{call:'📞 직원에게 전화걸기',off:'지금은 직원에게 요청을 보낼 수 없어요. AI 상담은 계속 이용하실 수 있어요.'},
-  en:{call:'📞 Call the staff',off:'Staff cannot receive requests right now. You can keep using the AI assistant.'},
-  ja:{call:'📞 スタッフに電話する',off:'現在スタッフへの依頼は送れません。AIアシスタントはご利用いただけます。'},
-  zh:{call:'📞 致电工作人员',off:'目前无法向工作人员发送请求。您仍可使用AI助手。'},
-  th:{call:'📞 โทรหาเจ้าหน้าที่',off:'ขณะนี้ไม่สามารถส่งคำขอถึงเจ้าหน้าที่ได้ แต่ยังใช้ผู้ช่วย AI ได้'},
-  vi:{call:'📞 Gọi cho nhân viên',off:'Hiện không thể gửi yêu cầu cho nhân viên. Bạn vẫn có thể dùng trợ lý AI.'},
-  mn:{call:'📞 Ажилтан руу залгах',off:'Одоогоор ажилтанд хүсэлт илгээх боломжгүй. AI туслахыг үргэлжлүүлэн ашиглаж болно.'},
-  ru:{call:'📞 Позвонить персоналу',off:'Сейчас запросы персоналу не принимаются. ИИ-ассистент доступен.'}
+  ko:{call:'직원에게 전화걸기',off:'지금은 직원에게 요청을 보낼 수 없어요. AI 상담은 계속 이용하실 수 있어요.'},
+  en:{call:'Call the staff',off:'Staff cannot receive requests right now. You can keep using the AI assistant.'},
+  ja:{call:'スタッフに電話する',off:'現在スタッフへの依頼は送れません。AIアシスタントはご利用いただけます。'},
+  zh:{call:'致电工作人员',off:'目前无法向工作人员发送请求。您仍可使用AI助手。'},
+  th:{call:'โทรหาเจ้าหน้าที่',off:'ขณะนี้ไม่สามารถส่งคำขอถึงเจ้าหน้าที่ได้ แต่ยังใช้ผู้ช่วย AI ได้'},
+  vi:{call:'Gọi cho nhân viên',off:'Hiện không thể gửi yêu cầu cho nhân viên. Bạn vẫn có thể dùng trợ lý AI.'},
+  mn:{call:'Ажилтан руу залгах',off:'Одоогоор ажилтанд хүсэлт илгээх боломжгүй. AI туслахыг үргэлжлүүлэн ашиглаж болно.'},
+  ru:{call:'Позвонить персоналу',off:'Сейчас запросы персоналу не принимаются. ИИ-ассистент доступен.'}
 };
 function callBlock(){   // 직원 호출 시간 밖: 안내 + (전화걸기 시간이면) 전화 버튼
   if(!info || info.staff_open !== false) return null;
   var T2 = CALLTX[lang] || CALLTX.en, w = h('div'); w.style.marginTop = '14px';
   w.appendChild(h('div','hint', T2.off));
   if(info.tel){
-    var a = h('a','send', T2.call); a.href = 'tel:' + String(info.tel).replace(/[^0-9+]/g,'');
+    var a = h('a','send'); a.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align:-4px;margin-right:8px" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg>'; a.appendChild(document.createTextNode(T2.call)); a.href = 'tel:' + String(info.tel).replace(/[^0-9+]/g,'');
     a.style.cssText = 'display:block;text-align:center;text-decoration:none;margin-top:10px;padding:14px;border-radius:12px;font-size:17px';
     w.appendChild(a);
   }
@@ -389,7 +389,6 @@ function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 �
   tlog.forEach(function(m){ box.appendChild(h('div','cb ' + (m.me ? 'me' : (m.seen ? 'seen' : 'st')), m.text)); });
   if(tbusy) box.appendChild(h('div','cb st', t('thinking')));
   wrap.appendChild(box);
-  if(!staffMode()) wrap.appendChild(h('div','hint', t('aiNote')));
   var row = h('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:12px;align-items:stretch;position:sticky;bottom:0;z-index:5;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom))';
   var inp = h('textarea'); inp.rows = 2; inp.maxLength = staffMode() ? 120 : 300; inp.placeholder = staffMode() ? (STFTX[lang]||STFTX.en).ph : t('aiPh'); inp.value = tinput;
   inp.style.flex = '1'; inp.oninput = function(){ tinput = inp.value; };
