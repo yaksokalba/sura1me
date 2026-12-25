@@ -168,7 +168,7 @@ function loadStats() {
   if (!TOKEN) { show('login'); return; }
   call({ action: 'stats', token: TOKEN, days: parseInt($('days').value, 10) }).then(function (j) {
     if (!j.ok) { TOKEN = null; try { sessionStorage.removeItem('hq'); } catch (e) {} show('login'); $('msg').textContent = j.error === 'login' ? '로그인이 끝났어요. 다시 들어와 주세요.' : '서버에 연결하지 못했어요.'; return; }
-    DATA = j; show('app'); render();
+    DATA = j; show('app'); render(); suLoad();
   });
 }
 document.addEventListener('keydown', function (e) {
@@ -178,7 +178,7 @@ document.addEventListener('keydown', function (e) {
 
 /* ---- 집계 */
 var NUM = ['calls', 'call_sec', 'call_cost', 'calls_reserve', 'calls_guest', 'calls_cb', 'msgs_req', 'msgs_info', 'sms_sent', 'sms_failed', 'bookings', 'bookings_paid', 'bookings_canceled', 'pg_paid', 'pg_amount', 'tr_rows'];
-var TABS = [['dash', '대시보드'], ['calls', 'AI 통화'], ['staff', '직원 호출'], ['sms', '문자'], ['book', '예약·결제'], ['cost', '비용·1만 곳 계산'], ['shops', '업체별'], ['aisw', 'AI 스위치'], ['live', '실시간 접속']];
+var TABS = [['signup', '가입 승인'], ['dash', '대시보드'], ['calls', 'AI 통화'], ['staff', '직원 호출'], ['sms', '문자'], ['book', '예약·결제'], ['cost', '비용·1만 곳 계산'], ['shops', '업체별'], ['aisw', 'AI 스위치'], ['live', '실시간 접속']];
 function dayKeys(n) { var k = []; for (var i = n - 1; i >= 0; i--) k.push(new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10)); return k; }
 function build() {
   var hide = $('hideTest').checked, days = DATA.days, meta = {};
@@ -327,6 +327,17 @@ function vShop(B, v, p) {
   var d = card('하루별 기록'); d.appendChild(table('shopDays', [['day', '날짜', function (r) { return r.day.slice(5); }], ['calls', 'AI 통화', function (r) { return n0(r.calls); }], ['call_sec', '통화(초)', function (r) { return n0(r.call_sec); }], ['call_cost', '추정비용', function (r) { return won(r.call_cost); }], ['msgs_req', '직원호출', function (r) { return n0(r.msgs_req); }], ['msgs_info', '안내', function (r) { return n0(r.msgs_info); }], ['sms_sent', '문자', function (r) { return n0(r.sms_sent); }], ['bookings', '예약', function (r) { return n0(r.bookings); }], ['pg_paid', 'PG결제', function (r) { return n0(r.pg_paid); }]], p.rows)); v.appendChild(d);
   var rc = B.calls.filter(function (x) { return x.shop_code === p.code; }).slice(0, 30);
   if (rc.length) { var r = card('이 업체의 최근 통화'); r.appendChild(table('shopCalls', [['t', '시각', function (x) { return fmtT(x.t); }], ['line', '전화', function (x) { return x.line === 'guest' ? '투숙객폰' : '예약폰'; }], ['sec', '길이', function (x) { return x.sec == null ? '진행중' : x.sec + '초'; }], ['result', '결과', function (x) { return x.result || '-'; }], ['cost', '추정비용', function (x) { return x.cost == null ? '-' : won(x.cost); }]], rc.map(function (x) { return { t: x.started_at, line: x.line, sec: x.seconds, result: x.result, cost: x.cost_won }; }))); v.appendChild(r); }
+  var mt = B.meta[p.code] || {};
+  var pc = card('이용 플랜', '무료체험 기간 또는 유료 전환을 관리해요. (자동 정지는 아직 없어요 — 만료일이 지나면 직접 확인해 주세요)');
+  var left = mt.trial_until ? Math.round((Date.parse(mt.trial_until + 'T00:00:00Z') - Date.parse(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) + 'T00:00:00Z')) / 86400e3) : null;
+  var pl = mt.plan === 'trial' ? '무료체험 중 · ' + mt.trial_until + ' 까지' + (left != null ? (left >= 0 ? ' (D-' + left + ')' : ' (만료 ' + (-left) + '일 지남)') : '') : mt.plan === 'paid' ? '유료' : '무료(자체 사용)';
+  var pt = el('div', null, pl); pt.style.cssText = 'font-weight:700;margin:6px 0;color:' + (left != null && left < 0 ? '#b91c1c' : '#111827'); pc.appendChild(pt);
+  var prow = el('div'); prow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+  var pb1 = el('button', 'btn gray', '오늘부터 30일 체험으로 설정'); pb1.style.margin = '6px 0 0';
+  pb1.onclick = function () { if (!confirm('오늘부터 30일 무료체험으로 설정할까요?')) return; suAct(pb1, { action: 'shop_plan', code: p.code, mode: 'trial', days: 30 }, function (j) { return '설정했어요. ' + j.trial_until + ' 까지예요.'; }); };
+  var pb2 = el('button', 'btn gray', '유료로 전환'); pb2.style.margin = '6px 0 0';
+  pb2.onclick = function () { if (!confirm('유료 업체로 바꿀까요?')) return; suAct(pb2, { action: 'shop_plan', code: p.code, mode: 'paid' }, function () { return '유료로 바꿨어요.'; }); };
+  prow.appendChild(pb1); prow.appendChild(pb2); pc.appendChild(prow); v.appendChild(pc);
   var dz = card('업체 삭제', '되돌릴 수 없어요. 이 업체의 객실·메시지·통화·예약·직원 기기·PG 연결 정보가 모두 지워져요. 결제 기록과 통계 숫자는 남아요.');
   var db = el('button', 'btn', '이 업체 삭제…'); db.style.cssText = 'background:#dc2626;color:#fff;margin-top:8px';
   db.onclick = function () {
@@ -455,12 +466,58 @@ function vLive(B, v) {
   box.appendChild(el('div', 'hint', '연결 중...'));
   setTimeout(liveDraw, 1500); liveDraw();
 }
-var VIEWS = { live: vLive, aisw: vAiSw, dash: vDash, calls: vCalls, staff: vStaff, sms: vSms, book: vBook, cost: vCost, shops: vShops };
+/* ---- 신규가입 승인: 가입 신청은 여기서 승인해야 앱을 쓸 수 있어요 */
+var SU = null, SUMSG = '';
+function suLoad() { call({ action: 'signup_list', token: TOKEN }).then(function (j) { if (j.ok) { SU = j.requests; SUMSG = ''; } else SUMSG = j.error === 'login' ? '로그인이 끝났어요. 다시 들어와 주세요.' : '불러오지 못했어요.'; render(); }); }
+function suAct(btn, body, okMsg) {
+  btn.disabled = true; var t = btn.textContent; btn.textContent = '처리 중...';
+  body.token = TOKEN;
+  call(body).then(function (j) {
+    if (j.ok) { if (okMsg) alert(okMsg(j)); SU = null; suLoad(); loadStats(); }
+    else { btn.disabled = false; btn.textContent = t; alert(j.error === 'login' ? '로그인이 끝났어요. 다시 들어와 주세요.' : j.error === 'code_taken' ? '이미 같은 매장 코드가 있어요.' : '처리하지 못했어요. (' + (j.error || '오류') + ')'); }
+  });
+}
+function vSignup(B, v) {
+  var head = card('신규가입 승인', '새로 가입한 업체는 여기서 승인해야 쓸 수 있어요. 승인 전에는 직원 호출·QR·AI·번역이 모두 막혀 있어요.');
+  v.appendChild(head);
+  if (!SU) { head.appendChild(el('div', 'hint', SUMSG || '불러오는 중…')); if (!SUMSG) suLoad(); return; }
+  if (!SU.length) { head.appendChild(el('div', 'hint', '승인을 기다리는 가입 신청이 없어요.')); return; }
+  var KIND = { restaurant: '식당', hospital: '병원', hotel: '숙박', pc: 'PC방', store: '매장', other: '기타' };
+  var phone = function (x) { x = String(x || ''); return x.length === 11 ? x.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3') : x.length === 10 ? x.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3') : x; };
+  var biz = function (x) { x = String(x || ''); return x.length === 10 ? x.replace(/(\d{3})(\d{2})(\d{5})/, '$1-$2-$3') : ''; };
+  SU.forEach(function (r) {
+    var rej = r.status === 'rejected';
+    var c = card((rej ? '[거절됨] ' : '[승인 대기] ') + r.name + ' (' + r.code + ')');
+    c.appendChild(el('div', 'hint', (KIND[r.kind] || r.kind) + ' · 번호 ' + r.tables + '개 · 신청 ' + fmtT(r.created_at)));
+    c.appendChild(el('div', null, '이메일: ' + r.owner_email));
+    c.appendChild(el('div', null, '연락처: ' + (phone(r.contact_phone) || '없음') + (biz(r.biz_no) ? ' · 사업자번호: ' + biz(r.biz_no) : ' · 사업자번호: 입력 안 함')));
+    if ((r.history || []).length) {
+      var w = el('div', null, '⚠ 이전에 이용했던 업체와 같은 정보예요: ' + r.history.map(function (h) { return (h.name || h.code) + ' (' + h.code + ', ' + new Date(h.ended_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' 종료)'; }).join(', ') + '. 무료체험을 이미 썼을 수 있어요.');
+      w.style.cssText = 'margin-top:8px;padding:8px 10px;border-radius:8px;background:#fef2f2;color:#b91c1c;font-weight:700;font-size:14px'; c.appendChild(w);
+    }
+    var row = el('div'); row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px';
+    if (!rej) {
+      var b1 = el('button', 'btn', '무료체험 30일로 승인'); b1.style.margin = '6px 0 0';
+      b1.onclick = function () { if (!confirm(r.name + ' (' + r.code + ')\n오늘부터 30일 무료체험으로 승인할까요?')) return; suAct(b1, { action: 'signup_approve', id: r.id, mode: 'trial' }, function (j) { return '승인했어요. 무료체험 ' + j.trial_until + ' 까지예요.'; }); };
+      var b2 = el('button', 'btn gray', '유료로 승인 (체험 없음)'); b2.style.margin = '6px 0 0';
+      b2.onclick = function () { if (!confirm(r.name + ' (' + r.code + ')\n무료체험 없이 유료 업체로 승인할까요?')) return; suAct(b2, { action: 'signup_approve', id: r.id, mode: 'paid' }, function () { return '승인했어요.'; }); };
+      var b3 = el('button', 'btn', '거절'); b3.style.cssText = 'margin:6px 0 0;background:#dc2626';
+      b3.onclick = function () { if (!confirm(r.name + ' (' + r.code + ') 가입을 거절할까요?')) return; suAct(b3, { action: 'signup_reject', id: r.id }, function () { return '거절했어요.'; }); };
+      row.appendChild(b1); row.appendChild(b2); row.appendChild(b3);
+    } else {
+      var b4 = el('button', 'btn gray', '신청 지우기 (다시 신청 가능)'); b4.style.margin = '6px 0 0';
+      b4.onclick = function () { if (!confirm('이 신청을 지우면 같은 이메일·코드로 다시 가입 신청을 할 수 있어요. 지울까요?')) return; suAct(b4, { action: 'signup_purge', id: r.id }); };
+      row.appendChild(b4);
+    }
+    c.appendChild(row); v.appendChild(c);
+  });
+}
+var VIEWS = { signup: vSignup, live: vLive, aisw: vAiSw, dash: vDash, calls: vCalls, staff: vStaff, sms: vSms, book: vBook, cost: vCost, shops: vShops };
 function render() {
   if (!DATA) return;
   if (TAB !== 'live') liveStop();
   var tb = $('tabs'); tb.innerHTML = '';
-  TABS.forEach(function (t) { var b = el('button', TAB === t[0] ? 'on' : '', t[1]); b.onclick = function () { go(t[0]); }; tb.appendChild(b); });
+  TABS.forEach(function (t) { var b = el('button', TAB === t[0] ? 'on' : '', t[1] + (t[0] === 'signup' && SU ? ' (' + SU.filter(function (x) { return x.status === 'pending'; }).length + ')' : '')); b.onclick = function () { go(t[0]); }; tb.appendChild(b); });
   var B = build(), v = $('view'); v.innerHTML = '';
   $('stamp').textContent = DATA.since + ' ~ 오늘 · 시험 매장 ' + ($('hideTest').checked ? '제외' : '포함') + (B.first ? ' · 기록 시작 ' + B.first : '');
   VIEWS[TAB](B, v);
