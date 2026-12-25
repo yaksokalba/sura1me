@@ -1150,6 +1150,33 @@ function ccDraw(){
   prow.appendChild(psv); prow.appendChild(poff);
   p.appendChild(pwi); p.appendChild(prow);
 
+  /* QR 상담 시간: 직원 호출 가능 시간 + 그 밖에 보이는 '전화걸기' 시간 */
+  p.appendChild(el('div','sep'));
+  p.appendChild(el('label', null, '손님 QR · 직원 호출 가능 시간'));
+  p.appendChild(el('p','hint','AI 상담은 하루 종일 됩니다. 이 시간 안에서만 손님 요청이 직원 폰(헤이콜)으로 전달됩니다. 시간 밖에는 AI 상담만 되고 직원 전달은 막힙니다.'));
+  var qrow = el('div'); qrow.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px';
+  var qf = el('input'); qf.type = 'time'; qf.value = (ccConn && ccConn.from) || '09:00'; qf.style.cssText = 'width:auto;flex:0 0 auto';
+  var qt = el('input'); qt.type = 'time'; qt.value = (ccConn && ccConn.to) || '21:00'; qt.style.cssText = 'width:auto;flex:0 0 auto';
+  qrow.appendChild(qf); qrow.appendChild(el('span', null, '~')); qrow.appendChild(qt);
+  p.appendChild(qrow);
+  p.appendChild(el('label', null, '직원 호출이 막힌 시간에 보이는 "전화걸기" 버튼'));
+  p.appendChild(el('p','hint','아래 번호와 시간을 넣으면, 그 시간에 QR을 찍은 손님 화면에 "직원에게 전화걸기" 버튼이 나옵니다 (손님 폰으로 거는 전화). 직원 호출 가능 시간이 되면 버튼은 사라집니다. 비워 두면 버튼이 없습니다.'));
+  var trow = el('div'); trow.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px';
+  var tf2 = el('input'); tf2.type = 'time'; tf2.value = (ccConn && ccConn.tel_from) || ''; tf2.style.cssText = 'width:auto;flex:0 0 auto';
+  var tt2 = el('input'); tt2.type = 'time'; tt2.value = (ccConn && ccConn.tel_to) || ''; tt2.style.cssText = 'width:auto;flex:0 0 auto';
+  trow.appendChild(tf2); trow.appendChild(el('span', null, '~')); trow.appendChild(tt2);
+  var tn2 = el('input'); tn2.type = 'tel'; tn2.placeholder = '전화 받을 번호 (숫자만)'; tn2.value = (ccConn && ccConn.number) || ''; tn2.maxLength = 13; tn2.autocomplete = 'off';
+  var tsv = el('button','chip sel','시간·번호 저장'); tsv.style.marginTop = '6px';
+  tsv.onclick = function(){
+    var nm = tn2.value.replace(/[^0-9]/g,'');
+    if((tf2.value || tt2.value) && !(tf2.value && tt2.value && nm.length >= 9)){ toast('전화걸기 시간은 시작·끝 시간과 번호를 모두 넣어주세요'); return; }
+    ccPost({ action:'cc_connect_set', from:qf.value, to:qt.value, number:nm, tel_from:tf2.value, tel_to:tt2.value }).then(function(r){
+      if(r.status === 200){ ccConn = { from:qf.value, to:qt.value, number:nm, tel_from:tf2.value, tel_to:tt2.value }; toast('QR 상담 시간을 저장했습니다'); ccDraw(); }
+      else if(!(r.data && r.data.cancelled)) toast('저장 실패 – 시간과 번호를 확인해주세요');
+    });
+  };
+  p.appendChild(trow); p.appendChild(tn2); p.appendChild(tsv);
+
   if(CC_CONNECT_UI){
   p.appendChild(el('div','sep'));
   p.appendChild(el('label', null, 'AI 상담 중 담당자 통화 연결 (예약폰)'));

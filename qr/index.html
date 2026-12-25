@@ -219,6 +219,7 @@ function render(){
   app.appendChild(topBar());
   app.appendChild(h('div','bub', t('greet')));
   if(errMsg) app.appendChild(h('div','msg err', errMsg));
+  var cb = callBlock(); if(cb) app.appendChild(cb);
   app.appendChild(chatBlock());
 }
 /* ---- 손님 AI 문자 채팅 (말은 손님 폰이 글자로 바꿈 → 요금은 글자 값만) ---- */
@@ -232,7 +233,7 @@ function textSend(q){
       tlog.push({me:false, text:r.d.a});
       if(r.d.sent){ tlog.push({me:false, note:true, text:'✓ '+t('aiTool'), rid:r.d.id||''}); if(r.d.id){ pend.push(r.d.id); pollSeen(); try{ beepPrime(); }catch(e){} } }
     } else if(r.s===429 && r.d.error==='limit'){
-      tlog.push({me:false, note:true, text:tx('limit')});
+      tlog.push({me:false, note:true, text:(LIMITTX[lang]||LIMITTX.en)});
     } else if(r.s===429){
       tlog.push({me:false, note:true, text:t('locked')});
     } else {
@@ -240,6 +241,37 @@ function textSend(q){
     }
     render();
   });
+}
+var LIMITTX = {
+  ko:'오늘 AI 문자 상담 한도에 도달했습니다. 내일 다시 이용해 주세요.',
+  en:"Today's AI chat limit has been reached. Please try again tomorrow.",
+  ja:'本日のAIテキスト相談の上限に達しました。明日またご利用ください。',
+  zh:'今天的AI文字咨询次数已用完，请明天再试。',
+  th:'วันนี้ใช้สิทธิ์ถาม AI ด้วยข้อความครบแล้ว กรุณาลองใหม่พรุ่งนี้',
+  vi:'Hôm nay đã hết lượt hỏi AI bằng tin nhắn. Vui lòng thử lại vào ngày mai.',
+  mn:'Өнөөдрийн AI бичгээр асуух эрх дууслаа. Маргааш дахин оролдоно уу.',
+  ru:'Лимит текстовых вопросов к ИИ на сегодня исчерпан. Попробуйте завтра.'
+};
+var CALLTX = {
+  ko:{call:'📞 직원에게 전화걸기',off:'지금은 직원에게 요청을 보낼 수 없어요. AI 상담은 계속 이용하실 수 있어요.'},
+  en:{call:'📞 Call the staff',off:'Staff cannot receive requests right now. You can keep using the AI assistant.'},
+  ja:{call:'📞 スタッフに電話する',off:'現在スタッフへの依頼は送れません。AIアシスタントはご利用いただけます。'},
+  zh:{call:'📞 致电工作人员',off:'目前无法向工作人员发送请求。您仍可使用AI助手。'},
+  th:{call:'📞 โทรหาเจ้าหน้าที่',off:'ขณะนี้ไม่สามารถส่งคำขอถึงเจ้าหน้าที่ได้ แต่ยังใช้ผู้ช่วย AI ได้'},
+  vi:{call:'📞 Gọi cho nhân viên',off:'Hiện không thể gửi yêu cầu cho nhân viên. Bạn vẫn có thể dùng trợ lý AI.'},
+  mn:{call:'📞 Ажилтан руу залгах',off:'Одоогоор ажилтанд хүсэлт илгээх боломжгүй. AI туслахыг үргэлжлүүлэн ашиглаж болно.'},
+  ru:{call:'📞 Позвонить персоналу',off:'Сейчас запросы персоналу не принимаются. ИИ-ассистент доступен.'}
+};
+function callBlock(){   // 직원 호출 시간 밖: 안내 + (전화걸기 시간이면) 전화 버튼
+  if(!info || info.staff_open !== false) return null;
+  var T2 = CALLTX[lang] || CALLTX.en, w = h('div'); w.style.marginTop = '14px';
+  w.appendChild(h('div','hint', T2.off));
+  if(info.tel){
+    var a = h('a','send', T2.call); a.href = 'tel:' + String(info.tel).replace(/[^0-9+]/g,'');
+    a.style.cssText = 'display:block;text-align:center;text-decoration:none;margin-top:10px;padding:14px;border-radius:12px;font-size:17px';
+    w.appendChild(a);
+  }
+  return w;
 }
 function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 채팅 (비밀번호 없음, 하루 한도 있음)
   var wrap = h('div'); wrap.style.marginTop = '14px';
@@ -270,6 +302,10 @@ function boot(){
   });
 }
 boot();
+// 시간이 지나 버튼이 바뀌어야 하면 다시 불러옴 (5분마다, 화면이 다시 보일 때)
+function refreshInfo(){ if(!info || tbusy) return; api({action:'qr_info'}).then(function(r){ if(r.s===200 && r.d.ok){ var ch = r.d.staff_open !== info.staff_open || r.d.tel !== info.tel; info = r.d; if(ch) render(); } }); }
+setInterval(refreshInfo, 300000);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) refreshInfo(); });
 })();
 </script>
 </body>

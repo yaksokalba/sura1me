@@ -248,7 +248,17 @@ var openShop = function (r) { go('shops', r.code); };
 var fmtT = function (t) { return new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 
 /* ---- 화면: 대시보드(전체 요약) + 세부 파트 */
+function alertBar(v) {
+  var al = (DATA.alerts || []).filter(function (x) { return !x.seen; });
+  if (!al.length) return;
+  var c = card('⚠ AI 상담 한도 초과 ' + al.length + '건');
+  al.slice(0, 10).forEach(function (x) { var nm = ((DATA.shops || []).filter(function (s) { return s.code === x.shop_code; })[0] || {}).name || x.shop_code; c.appendChild(el('div', null, x.day.slice(5) + ' · ' + nm + ' · ' + (x.which === 'room' ? '방 한도' : '업체 한도') + ' 초과 (' + x.n + '번 막힘)')); });
+  var ok = el('button', 'btn gray', '확인했어요'); ok.style.margin = '8px 0 0';
+  ok.onclick = function () { call({ action: 'alerts_seen', token: TOKEN }).then(function () { loadStats(); }); };
+  c.appendChild(ok); c.style.border = '2px solid #f59e0b'; v.appendChild(c);
+}
 function vDash(B, v) {
+  alertBar(v);
   var T = B.T, shopsN = B.list.length, pm = shopsN ? T.call_cost / B.eff * 30 / shopsN : 0;
   var c = card(); c.appendChild(tiles([
     ['사용 업체', shopsN + '곳', '기간 중 활동한 업체', 'shops'],
@@ -338,6 +348,15 @@ function vShop(B, v, p) {
   var pb2 = el('button', 'btn gray', '유료로 전환'); pb2.style.margin = '6px 0 0';
   pb2.onclick = function () { if (!confirm('유료 업체로 바꿀까요?')) return; suAct(pb2, { action: 'shop_plan', code: p.code, mode: 'paid' }, function () { return '유료로 바꿨어요.'; }); };
   prow.appendChild(pb1); prow.appendChild(pb2); pc.appendChild(prow); v.appendChild(pc);
+  var lc = card('AI 문자 상담 하루 한도', '손님 QR의 AI 문자 상담을 하루에 몇 번까지 쓸 수 있는지 정해요. 넘으면 이 화면에 알림이 떠요. 비워 두면 기본값(방 50 · 업체 500)이에요.');
+  var lr = el('div'); lr.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px';
+  var li1 = el('input'); li1.type = 'number'; li1.min = 1; li1.value = mt.ai_room_day || 50; li1.style.cssText = 'width:90px;padding:8px;border:1px solid #d1d5db;border-radius:8px';
+  var li2 = el('input'); li2.type = 'number'; li2.min = 1; li2.value = mt.ai_shop_day || 500; li2.style.cssText = 'width:100px;padding:8px;border:1px solid #d1d5db;border-radius:8px';
+  lr.appendChild(el('span', null, '방 1개당')); lr.appendChild(li1); lr.appendChild(el('span', null, '회 · 업체 전체')); lr.appendChild(li2); lr.appendChild(el('span', null, '회 / 하루'));
+  lc.appendChild(lr);
+  var lb = el('button', 'btn gray', '한도 저장'); lb.style.margin = '8px 0 0';
+  lb.onclick = function () { suAct(lb, { action: 'shop_limits', code: p.code, room: parseInt(li1.value, 10), shop: parseInt(li2.value, 10) }, function (j) { return '저장했어요. 방 ' + j.room + '회 · 업체 ' + j.shop + '회'; }); };
+  lc.appendChild(lb); v.appendChild(lc);
   var dz = card('업체 삭제', '되돌릴 수 없어요. 이 업체의 객실·메시지·통화·예약·직원 기기·PG 연결 정보가 모두 지워져요. 결제 기록과 통계 숫자는 남아요.');
   var db = el('button', 'btn', '이 업체 삭제…'); db.style.cssText = 'background:#dc2626;color:#fff;margin-top:8px';
   db.onclick = function () {
