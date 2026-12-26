@@ -125,10 +125,7 @@
     header .dot{grid-column:12;grid-row:1;justify-self:end;align-self:center}
     header .gear{grid-column:span 4}
     header:has(#ccb:not([hidden])) .gear:nth-of-type(-n+4){grid-column:span 3}
-    header:has(#ccb:not([hidden])){grid-template-columns:repeat(10,minmax(0,1fr))}
-    header:has(#ccb:not([hidden])) h1{grid-column:1/10}
-    header:has(#ccb:not([hidden])) .dot{grid-column:10}
-    header:has(#ccb:not([hidden])) .gear:nth-of-type(n){grid-column:span 2;padding:11px 2px;font-size:14px;white-space:nowrap;text-align:center}
+    header:has(#ccb:not([hidden])) .gear:nth-of-type(n){grid-column:span 4;white-space:nowrap;text-align:center}
   }
 </style>
 <style id="hcTheme" media="not all">
@@ -183,6 +180,7 @@
   <button class="gear" id="ccb" hidden>콜센터</button>
   <button class="gear" id="rmb" hidden>객실</button>
   <button class="gear" id="qmb" hidden>QR관리</button>
+  <button class="gear" id="inb" hidden>펜션정보</button>
   <button class="gear" id="calb" hidden style="display:none!important">예약</button>
   <button class="gear" id="pgb" hidden style="display:none!important">PG연결</button>
   <button class="gear" id="admin" hidden>관리</button>
@@ -805,7 +803,7 @@ var recCnt = 0, recView = false, recList = null, ccRoles = {}, ccLangs = {}, ccS
 var rmView = false, rmData = null, rmSel = 0, rmQr = 0, rmDraft = {};
 var ccOpen = false, ccMsgs = [], trView = false, trLog = [], trBusy = false, aiSet = null;
 /* 기기 등록: 비밀번호를 한 번 넣으면 이 폰은 통역·기록을 비밀번호 없이, 수정(QR·손님 AI 비밀번호)은 그때마다 비밀번호 */
-var CC_EDIT = { cal_save:1, cal_cancel:1, cal_pms_done:1, cal_catalog:1, kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_qr_items_save:1, cc_devrevokeall:1 };
+var CC_EDIT = { cal_save:1, cal_cancel:1, cal_pms_done:1, cal_catalog:1, kick:1, cc_setrole:1, cc_setlang:1, cc_connect_set:1, cc_aipw_set:1, cc_qr_get:1, cc_qr_room:1, cc_qr_items_save:1, config:1, save:1, cc_devrevokeall:1 };
 function ccDevTok(){ return store.get('ccdev:' + code) || ''; }
 function ccReady(){ return !!(ccPw || ccDevTok()); }
 function ccPostRaw(body){
@@ -1641,9 +1639,9 @@ function qrLoadLib(cb){
 }
 function qrLink(tok){ return new URL('qr/', location.href.split('#')[0].split('?')[0]).href + '?c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(tok); }
 function qrSvg(url){ var q = window.qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize:6, margin:2, scalable:true }); }
-function qrBack(){ qrOpen = false; qrView = 0; ccShow(); }
+function qrBack(){ qrInfo = false; qrOpen = false; qrView = 0; ccShow(); }
 function qrShow(){
-  qrOpen = true; qrData = null; qrView = 0; qrRemoved = []; qrDraw();
+  qrInfo = false; qrOpen = true; qrData = null; qrView = 0; qrRemoved = []; qrDraw();
   ccPost({ action:'cc_connect_get' }).then(function(r){ if(r.status === 200 && r.data.ok){ ccConn = r.data; if(qrOpen) qrDraw(); } });
   ccPost({ action:'cc_qr_get' }).then(function(r){
     if(r.status === 200 && r.data.rooms){ qrData = r.data; qrDraw(); }
@@ -1652,8 +1650,44 @@ function qrShow(){
     else { toast('불러오지 못했습니다 – 서버 설정이 아직 안 됐을 수 있습니다'); }
   });
 }
+var qrInfo = false, infoData = null, infoTxt = '';
+function infoShow(){
+  qrOpen = true; qrInfo = true; infoData = null; infoTxt = ''; qrDraw();
+  ccPost({ action:'config' }).then(function(r){
+    if(r.status === 200 && r.data.ok){ infoData = r.data; infoTxt = r.data.info || ''; qrDraw(); }
+    else if(r.data && r.data.cancelled){ qrOpen = false; qrInfo = false; ccShow(); }
+    else if(r.status === 403 || r.status === 429){ /* ccAuthFail 이 처리 */ }
+    else toast('불러오지 못했습니다');
+  });
+}
+function infoDraw(){
+  var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
+  var p = el('div','panel');
+  p.appendChild(el('h2', null, '🔒 헤이콜 펜션정보'));
+  p.appendChild(el('p','hint','여기에 적은 내용을 손님 QR의 AI 채팅이 읽고 그대로 답합니다. 한국어로만 적어도 손님이 영어·일본어 등으로 물으면 AI가 그 언어로 답합니다. 적혀 있지 않은 질문은 "직원에게 확인해 볼게요"라고 합니다.'));
+  p.appendChild(el('p','hint','적어 두면 좋은 것: 입실·퇴실 시간 / 와이파이 / 바비큐·수영장·스파 이용법과 시간 / 주차 / 반려동물 / 쓰레기·분리수거 / 주변 맛집·편의점 / 환불 규정 / 계좌·결제 방법 / 위치·찾아오는 길'));
+  if(!infoData){ p.appendChild(el('p','hint','불러오는 중...')); var b0 = el('button','big alt','뒤로'); b0.onclick = qrBack; p.appendChild(b0); main.appendChild(p); return; }
+  var ta = el('textarea'); ta.maxLength = 4000; ta.rows = 14; ta.value = infoTxt;
+  ta.style.cssText = 'width:100%;box-sizing:border-box;border-radius:10px;border:2px solid #3a3a42;background:#111;color:#fff;padding:10px 12px;font-size:16px;line-height:1.5;font-family:inherit;resize:vertical;min-height:260px';
+  var cnt = el('div','hint', ta.value.length + ' / 4000자'); cnt.style.textAlign = 'right';
+  ta.oninput = function(){ infoTxt = ta.value; cnt.textContent = ta.value.length + ' / 4000자'; };
+  p.appendChild(ta); p.appendChild(cnt);
+  var sv = el('button','big','저장');
+  sv.onclick = function(){
+    sv.disabled = true; sv.textContent = '저장 중...';
+    ccPost({ action:'save', info:infoTxt }).then(function(r){
+      if(r.status === 200 && r.data.ok){ toast('저장했습니다 – 손님 AI가 바로 이 내용으로 답합니다'); }
+      else toast('저장하지 못했습니다');
+      sv.disabled = false; sv.textContent = '저장';
+    });
+  };
+  p.appendChild(sv);
+  var bk = el('button','big alt','뒤로'); bk.onclick = qrBack; p.appendChild(bk);
+  main.appendChild(p);
+}
 function qrDraw(){
   if(!qrOpen) return;
+  if(qrInfo){ infoDraw(); return; }
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   var p = el('div','panel');
   p.appendChild(el('h2', null, 'QR관리'));
@@ -1784,6 +1818,7 @@ function qrDraw(){
 }
 setInterval(recCount, 60000); setTimeout(recCount, 3000);
 $('ccb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) ccShow(); else ccLogin(); };
+$('inb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) infoShow(); else ccLogin(); };
 $('qmb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) qrShow(); else ccLogin(); };
 $('rmb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) rmShow(); else ccLogin(); };
 $('calb').onclick = function(){ if(mode !== 'counter') return; if(ccReady()) calShow(); else ccLogin(); };
@@ -2898,7 +2933,7 @@ function runTitle(){
 function openRunning(){
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('qmb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter'); $('pgb').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('qmb').hidden = (mode !== 'counter'); $('inb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter'); $('pgb').hidden = (mode !== 'counter');
   runTitle();
   if(mode === 'counter'){ $('main').removeAttribute('data-sig'); renderCounter(); fetchStaff(); } else renderStaff();
 }
@@ -3199,7 +3234,7 @@ function renderSetup(){
   var main = $('main'); main.innerHTML = ''; main.removeAttribute('data-sig');
   $('title').textContent = 'Hey Bell';
   $('gear').hidden = true;
-  $('admin').hidden = true; $('ccb').hidden = true; $('rmb').hidden = true; $('qmb').hidden = true; $('calb').hidden = true; $('pgb').hidden = true;
+  $('admin').hidden = true; $('ccb').hidden = true; $('rmb').hidden = true; $('qmb').hidden = true; $('inb').hidden = true; $('calb').hidden = true; $('pgb').hidden = true;
   var s = el('div','screen');
   s.appendChild(el('label', null, '매장 코드 (가게를 만든 사장님이 정한 코드)'));
   var ci = el('input'); ci.type = 'text'; ci.value = code; ci.placeholder = '예: myshop-2580';
@@ -3480,7 +3515,7 @@ function start(){
   if(!mode || !code){ if(shops.length) renderShops(); else if(code) renderSetup(); else renderWelcome(); return; }
   onMain = true; listShown = false;
   $('gear').hidden = false;
-  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('qmb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter'); $('pgb').hidden = (mode !== 'counter');
+  $('admin').hidden = (mode !== 'counter'); $('ccb').hidden = (mode !== 'counter'); $('rmb').hidden = (mode !== 'counter'); $('qmb').hidden = (mode !== 'counter'); $('inb').hidden = (mode !== 'counter'); $('calb').hidden = (mode !== 'counter'); $('pgb').hidden = (mode !== 'counter');
   runTitle();
   loadCachedConfig();                 // 인터넷이 느려도 마지막 설정으로 바로 표시
   presStaff = {}; srvStaff = []; staffList = {};
