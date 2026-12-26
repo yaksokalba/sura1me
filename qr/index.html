@@ -244,12 +244,13 @@ function render(){
   app.textContent = '';
   if(!info){ app.appendChild(h('div','center', errMsg || '…')); return; }
   app.appendChild(topBar());
-  var gr = h('div','greetrow'); gr.appendChild(h('div','bub', t('greet')));
+  var gr = h('div','greetrow');
   if(info.partners && info.partners.length){ var db = h('button','dlv'); db.appendChild(h('span','ic','\uD83D\uDEF5')); db.appendChild(h('span',null,DLV().t)); db.onclick = function(){ pshow = true; render(); }; gr.appendChild(db); }
-  app.appendChild(gr);
+  if(gr.childNodes.length) app.appendChild(gr);
   if(errMsg) app.appendChild(h('div','msg err', errMsg));
   var qb = quickBlock(); if(qb) app.appendChild(qb);
   var cb = callBlock(); if(cb) app.appendChild(cb);
+  app.appendChild(h('div','bub', t('greet')));
   app.appendChild(chatBlock());
   if(pshow && info.partners && info.partners.length) app.appendChild(partnerSheet());
 }
