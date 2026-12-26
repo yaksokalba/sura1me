@@ -1665,7 +1665,7 @@ function infoDraw(){
   var p = el('div','panel'); p.style.textAlign = 'left';
   p.appendChild(el('h2', null, '🔒 헤이콜 펜션정보'));
   var h1 = el('p','hint','여기에 적은 내용을 손님 QR의 AI 채팅이 읽고 그대로 답합니다. 한국어로만 적어도 손님이 영어·일본어 등으로 물으면 AI가 그 언어로 답합니다. 적혀 있지 않은 질문은 "직원에게 확인해 볼게요"라고 합니다.'); h1.style.cssText = 'text-align:left;line-height:1.6;margin:6px 0 10px'; p.appendChild(h1);
-  var h2 = el('p','hint','적어 두면 좋은 것: 입실·퇴실 시간 / 와이파이 / 바비큐·수영장·스파 이용법과 시간 / 주차 / 반려동물 / 쓰레기·분리수거 / 환불 규정 / 계좌·결제 방법 / 위치·찾아오는 길'); h2.style.cssText = 'text-align:left;line-height:1.6;margin:0 0 12px'; p.appendChild(h2);
+  var h2 = el('p','hint','적어 두면 좋은 것: 입실·퇴실 시간 / 와이파이 / 바비큐·수영장·스파 이용법과 시간 / 주차 / 반려동물 / 쓰레기·분리수거 / 주변 맛집·편의점 / 환불 규정 / 계좌·결제 방법 / 위치·찾아오는 길'); h2.style.cssText = 'text-align:left;line-height:1.6;margin:0 0 12px'; p.appendChild(h2);
   if(!infoData){ p.appendChild(el('p','hint','불러오는 중...')); var b0 = el('button','big alt','뒤로'); b0.onclick = qrBack; p.appendChild(b0); main.appendChild(p); return; }
   var ta = el('textarea'); ta.maxLength = 4000; ta.rows = 14; ta.value = infoTxt;
   ta.style.cssText = 'width:100%;box-sizing:border-box;border-radius:10px;border:2px solid #3a3a42;background:#111;color:#fff;padding:10px 12px;font-size:16px;line-height:1.5;font-family:inherit;resize:vertical;min-height:260px';
