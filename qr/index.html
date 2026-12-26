@@ -42,8 +42,9 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-syste
 .qsheet .ctl{display:flex;align-items:center;justify-content:center;gap:18px;margin:10px 0 16px}
 .qsheet .ctl button{width:64px;height:64px;border-radius:18px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font-size:32px;cursor:pointer}
 .qsheet .ctl .n{min-width:48px;text-align:center;font-size:34px;font-weight:700}
-.greetrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
-.greetrow .bub{margin:0}
+.greetrow{display:flex;flex-direction:column;align-items:stretch;gap:10px;margin:6px 0 12px}
+.greetrow .bub{margin:0;align-self:flex-start}
+.greetrow .dlv{width:100%;justify-content:center;white-space:normal;text-align:center;border-radius:18px;padding:12px 16px}
 .dlv{border:0;background:linear-gradient(135deg,#ff7a18,#f43f5e);color:#fff;border-radius:999px;padding:12px 20px;font-size:18px;font-weight:800;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:8px;box-shadow:0 4px 14px rgba(244,63,94,.45);animation:dlvp 2.2s ease-in-out infinite}
 .dlv .ic{font-size:30px;line-height:1}
 @keyframes dlvp{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
