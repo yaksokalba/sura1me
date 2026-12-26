@@ -258,7 +258,6 @@ function partnerSheet(){
   bx.appendChild(h('div','tt', '\uD83C\uDF7D ' + DLV().t));
   var ORD = ['치킨','피자','족발·보쌈','중식','분식','한식','야식','카페·디저트'], groups = {}, names = [];
   (info.partners || []).forEach(function(p){ var g = p.sub || '기타'; if(!groups[g]){ groups[g] = []; names.push(g); } groups[g].push(p); });
-  names.sort(function(a,b){ var x = ORD.indexOf(a), y = ORD.indexOf(b); x = x < 0 ? (a === '기타' ? 99 : 50) : x; y = y < 0 ? (b === '기타' ? 99 : 50) : y; return x - y; });
   names.forEach(function(g){
     bx.appendChild(h('div','sub', g));
     var gr = h('div','grid');
