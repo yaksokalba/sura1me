@@ -422,6 +422,16 @@ function callBlock(){   // 직원 호출 시간 밖: 안내 + (전화걸기 시�
   }
   return w;
 }
+var STFNOTE = {
+  ko:'💬 쓰시는 언어로 편하게 적어 주세요. 자동으로 번역되어 직원에게 전달돼요.',
+  en:'💬 Write in your own language. We\u2019ll translate it automatically for our staff.',
+  ja:'💬 お使いの言語でご自由にご入力ください。自動で翻訳してスタッフに届けます。',
+  zh:'💬 请用您的母语留言，我们会自动翻译后转达给工作人员。',
+  th:'💬 พิมพ์เป็นภาษาของคุณได้เลย ระบบจะแปลให้เจ้าหน้าที่โดยอัตโนมัติ',
+  vi:'💬 Bạn cứ viết bằng ngôn ngữ của mình, tin nhắn sẽ được tự động dịch cho nhân viên.',
+  mn:'💬 Өөрийн хэлээрээ бичээрэй. Автоматаар орчуулж ажилтанд хүргэнэ.',
+  ru:'💬 Пишите на своём языке — сообщение автоматически переведут для персонала.'
+};
 function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 채팅 (비밀번호 없음, 하루 한도 있음)
   var wrap = h('div'); wrap.style.marginTop = '14px';
   if(!staffMode()) wrap.appendChild(h('div','hint', tx('hint')));
@@ -439,6 +449,7 @@ function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 �
   var go = h('button','send', t('aiSend')); go.style.cssText = 'height:auto;flex:1;font-size:15px'; go.disabled = tbusy;
   go.onclick = function(){ beepPrime(); textSend(inp.value); };
   col.appendChild(go); row.appendChild(col); wrap.appendChild(row);
+  if(staffMode()){ var nt = h('div','hint', STFNOTE[lang]||STFNOTE.en); nt.style.cssText = 'text-align:center;margin:2px 0 10px;font-size:13px'; wrap.appendChild(nt); }
   return wrap;
 }
 /* ---- 손님 AI 실시간 음성 (직원 호출은 한국어 문자로 전달됨) ---- */
