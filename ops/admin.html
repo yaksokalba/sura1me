@@ -178,7 +178,7 @@ document.addEventListener('keydown', function (e) {
 
 /* ---- 집계 */
 var NUM = ['calls', 'call_sec', 'call_cost', 'calls_reserve', 'calls_guest', 'calls_cb', 'msgs_req', 'msgs_info', 'sms_sent', 'sms_failed', 'bookings', 'bookings_paid', 'bookings_canceled', 'pg_paid', 'pg_amount', 'tr_rows'];
-var TABS = [['signup', '가입 승인'], ['dash', '대시보드'], ['calls', 'AI 통화'], ['staff', '직원 호출'], ['sms', '문자'], ['book', '예약·결제'], ['cost', '비용·1만 곳 계산'], ['shops', '업체별'], ['aisw', 'AI 스위치'], ['live', '실시간 접속']];
+var TABS = [['signup', '가입 승인'], ['dash', '대시보드'], ['calls', 'AI 통화'], ['staff', '직원 호출'], ['sms', '문자'], ['book', '예약·결제'], ['cost', '비용·1만 곳 계산'], ['shops', '업체별'], ['aisw', 'AI 스위치'], ['partner', 'QR 제휴광고'], ['live', '실시간 접속']];
 function dayKeys(n) { var k = []; for (var i = n - 1; i >= 0; i--) k.push(new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10)); return k; }
 function build() {
   var hide = $('hideTest').checked, days = DATA.days, meta = {};
@@ -531,7 +531,80 @@ function vSignup(B, v) {
     c.appendChild(row); v.appendChild(c);
   });
 }
-var VIEWS = { signup: vSignup, live: vLive, aisw: vAiSw, dash: vDash, calls: vCalls, staff: vStaff, sms: vSms, book: vBook, cost: vCost, shops: vShops };
+/* ---- QR 제휴광고(배달음식): 본사만 등록·수정. 업주 화면·업주용 서버에는 이 기능이 없음 */
+var PT = { shop: '', list: null, msg: '', busy: false, loading: false };
+function ptCall(b) { b.token = TOKEN; b.code = PT.shop; return call(b); }
+function ptErr(j) {
+  var m = { login: '로그인이 끝났어요. 다시 들어와 주세요.', no_name: '업체 이름을 적어 주세요.', bad_link: '링크는 https:// 로 시작해야 해요.', need_image: '배너 사진을 골라 주세요.', image_size: '사진이 너무 커요.', bad_image: '사진 형식이 맞지 않아요.', too_many: '한 매장에 30개까지 올릴 수 있어요.', upload_failed: '사진 올리기에 실패했어요.' };
+  return m[j.error] || ('실패했어요. (' + (j.error || '오류') + ')');
+}
+function ptLoad() { PT.list = null; PT.msg = ''; PT.loading = true; ptCall({ action: 'partner_list' }).then(function (j) { PT.loading = false; if (j.ok) PT.list = j.partners; else PT.msg = ptErr(j); if (TAB === 'partner') render(); }); }
+function ptResize(file) {   // 사진을 가로 900px·JPEG로 줄여서 올림 (저장 용량·손님 데이터 절약)
+  return new Promise(function (res, rej) {
+    var img = new Image(), u = URL.createObjectURL(file);
+    img.onload = function () {
+      var w = Math.min(900, img.width), h = Math.round(img.height * w / img.width), c = document.createElement('canvas'); c.width = w; c.height = h;
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(u);
+      var q = 0.85, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 700000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+      res(d.split(',')[1]);
+    };
+    img.onerror = function () { rej(new Error('img')); }; img.src = u;
+  });
+}
+function ptForm(p) {   // p 없으면 새로 만들기
+  var f = el('div', 'card'); f.style.background = p ? '#fff' : '#f8fafc';
+  var nm = el('input'); nm.type = 'text'; nm.maxLength = 40; nm.placeholder = '업체 이름 (예: 맛나치킨)'; nm.value = p ? p.name : '';
+  var lk = el('input'); lk.type = 'text'; lk.maxLength = 500; lk.placeholder = '누르면 이동할 링크 (https://… 또는 tel:010…)'; lk.value = p ? p.link : '';
+  var fi = el('input'); fi.type = 'file'; fi.accept = 'image/*';
+  var pv = el('img'); pv.style.cssText = 'display:block;max-width:100%;max-height:140px;border-radius:10px;margin:8px 0'; if (p && p.img) pv.src = p.img; else pv.style.display = 'none';
+  var up = null;
+  fi.onchange = function () { var fl = fi.files[0]; if (!fl) return; ptResize(fl).then(function (b) { up = b; pv.src = 'data:image/jpeg;base64,' + b; pv.style.display = 'block'; }).catch(function () { alert('사진을 읽지 못했어요.'); }); };
+  [nm, lk].forEach(function (i) { i.style.cssText = 'width:100%;margin:4px 0;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:15px'; });
+  f.appendChild(nm); f.appendChild(lk); f.appendChild(el('div', 'hint', '배너 사진 (가로로 긴 사진이 예뻐요)')); f.appendChild(fi); f.appendChild(pv);
+  var ac = null;
+  if (p) { var lb = el('label', 'chk'); ac = el('input'); ac.type = 'checkbox'; ac.checked = p.active; lb.appendChild(ac); lb.appendChild(document.createTextNode('손님 화면에 보이기')); f.appendChild(lb); }
+  var sv = el('button', 'btn', p ? '저장' : '추가'); sv.style.marginTop = '8px';
+  sv.onclick = function () {
+    if (PT.busy) return; PT.busy = true; sv.disabled = true;
+    var b = { action: 'partner_save', name: nm.value, link: lk.value, active: ac ? ac.checked : true };
+    if (p) b.id = p.id; if (up) { b.image = up; b.mime = 'image/jpeg'; }
+    ptCall(b).then(function (j) { PT.busy = false; if (j.ok) { PT.list = j.partners; PT.msg = '저장했어요.'; render(); } else { sv.disabled = false; alert(ptErr(j)); } });
+  };
+  f.appendChild(sv);
+  if (p) {
+    var del = el('button', 'btn gray', '삭제'); del.style.marginLeft = '8px';
+    del.onclick = function () { if (!confirm(p.name + ' 을(를) 삭제할까요?')) return; ptCall({ action: 'partner_delete', id: p.id }).then(function (j) { if (j.ok) { PT.list = j.partners; render(); } else alert(ptErr(j)); }); };
+    f.appendChild(del);
+  }
+  return f;
+}
+function vPartner(B, v) {
+  var c = card('QR 제휴광고 (배달음식)', '손님이 QR을 찍으면 "무엇을 도와드릴까요?" 옆의 "배달음식" 버튼으로 이 목록이 보여요. 매장코드마다 따로 올리고, 본사만 수정할 수 있어요 (업주는 못 바꿔요).');
+  v.appendChild(c);
+  var sel = el('select'); sel.style.cssText = 'width:100%;padding:10px;border-radius:8px;border:1px solid #d1d5db;font-size:15px;margin:6px 0';
+  var o0 = el('option', null, '매장을 고르세요'); o0.value = ''; sel.appendChild(o0);
+  (DATA.shops || []).slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ko'); }).forEach(function (s) { var o = el('option', null, s.name + ' (' + s.code + ')'); o.value = s.code; if (s.code === PT.shop) o.selected = true; sel.appendChild(o); });
+  sel.onchange = function () { PT.shop = sel.value; if (PT.shop) ptLoad(); else { PT.list = null; render(); } };
+  c.appendChild(sel);
+  if (!PT.shop) return;
+  if (PT.msg) c.appendChild(el('div', 'hint', PT.msg));
+  if (!PT.list) { v.appendChild(el('div', 'card hint', PT.msg || '불러오는 중…')); if (!PT.loading && !PT.msg) ptLoad(); return; }
+  var nw = card('새 제휴업체 추가'); nw.appendChild(ptForm(null)); v.appendChild(nw);
+  var lc = card('등록된 업체 ' + PT.list.length + '곳', '순서대로 손님 화면에 보여요 (▲▼로 순서 바꾸기)');
+  PT.list.forEach(function (p, i) {
+    var row = el('div'); row.style.cssText = 'border-top:1px solid #e5e7eb;padding:10px 0';
+    var bar = el('div'); bar.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:6px';
+    var t = el('b', null, (p.active ? '' : '(숨김) ') + p.name); t.style.flex = '1';
+    var mv = function (d) { var ids = PT.list.map(function (x) { return x.id; }), j = i + d; if (j < 0 || j >= ids.length) return; var x = ids[i]; ids[i] = ids[j]; ids[j] = x; ptCall({ action: 'partner_sort', ids: ids }).then(function (r) { if (r.ok) { PT.list = r.partners; render(); } }); };
+    var up = el('button', 'btn gray', '▲'), dn = el('button', 'btn gray', '▼'); [up, dn].forEach(function (b) { b.style.cssText = 'margin:0;padding:6px 10px'; });
+    up.onclick = function () { mv(-1); }; dn.onclick = function () { mv(1); };
+    bar.appendChild(t); bar.appendChild(up); bar.appendChild(dn); row.appendChild(bar); row.appendChild(ptForm(p)); lc.appendChild(row);
+  });
+  if (!PT.list.length) lc.appendChild(el('div', 'hint', '아직 등록한 업체가 없어요. 이 매장 QR에는 "배달음식" 버튼이 나오지 않아요.'));
+  v.appendChild(lc);
+}
+var VIEWS = { partner: vPartner, signup: vSignup, live: vLive, aisw: vAiSw, dash: vDash, calls: vCalls, staff: vStaff, sms: vSms, book: vBook, cost: vCost, shops: vShops };
 function render() {
   if (!DATA) return;
   if (TAB !== 'live') liveStop();

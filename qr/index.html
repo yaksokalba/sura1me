@@ -42,6 +42,13 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-syste
 .qsheet .ctl{display:flex;align-items:center;justify-content:center;gap:18px;margin:10px 0 16px}
 .qsheet .ctl button{width:64px;height:64px;border-radius:18px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font-size:32px;cursor:pointer}
 .qsheet .ctl .n{min-width:48px;text-align:center;font-size:34px;font-weight:700}
+.greetrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.greetrow .bub{margin:0}
+.dlv{border:0;background:#f97316;color:#fff;border-radius:999px;padding:11px 16px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
+.psheet .bx{max-height:82vh;overflow:auto}
+.psheet a{display:block;margin:0 0 12px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--bg);color:var(--tx);text-decoration:none}
+.psheet a img{display:block;width:100%;height:auto}
+.psheet a span{display:block;padding:8px 12px;font-size:14px;font-weight:600}
 .qsheet .x{width:100%;margin-top:8px;height:44px;border:0;background:none;color:var(--sub);font-size:15px;cursor:pointer}
 .tog.on{border-color:var(--pri);background:var(--pri);color:var(--priTx)}
 label.l{display:block;font-size:14px;color:var(--sub);margin:12px 0 6px}
@@ -230,14 +237,33 @@ function render(){
   app.textContent = '';
   if(!info){ app.appendChild(h('div','center', errMsg || '…')); return; }
   app.appendChild(topBar());
-  app.appendChild(h('div','bub', t('greet')));
+  var gr = h('div','greetrow'); gr.appendChild(h('div','bub', t('greet')));
+  if(info.partners && info.partners.length){ var db = h('button','dlv', '\uD83C\uDF7D ' + DLV().t); db.onclick = function(){ pshow = true; render(); }; gr.appendChild(db); }
+  app.appendChild(gr);
   if(errMsg) app.appendChild(h('div','msg err', errMsg));
   var qb = quickBlock(); if(qb) app.appendChild(qb);
   var cb = callBlock(); if(cb) app.appendChild(cb);
   app.appendChild(chatBlock());
+  if(pshow && info.partners && info.partners.length) app.appendChild(partnerSheet());
 }
 /* ---- 자주 쓰는 요청 버튼 (가게가 콜센터에서 만든 항목 → 누르면 직원 폰에 문자로 전달, AI 안 씀) ---- */
-var picks = {}, qsending = false, qsheet = null;
+var picks = {}, qsending = false, qsheet = null, pshow = false;
+var DLVT = {ko:['배달음식','닫기'],en:['Delivery food','Close'],ja:['デリバリー','閉じる'],zh:['外卖美食','关闭'],th:['สั่งอาหารเดลิเวอรี','ปิด'],vi:['Đồ ăn giao tận nơi','Đóng'],mn:['Хүргэлтийн хоол','Хаах'],ru:['Доставка еды','Закрыть']};
+function DLV(){ var a = DLVT[lang] || DLVT.en; return {t:a[0], x:a[1]}; }
+function safeHref(u){ return /^(https?:\/\/|tel:)/i.test(String(u||'')) ? u : ''; }
+function partnerSheet(){
+  var ov = h('div','qsheet psheet'), bx = h('div','bx'); ov.appendChild(bx);
+  bx.appendChild(h('div','tt', '\uD83C\uDF7D ' + DLV().t));
+  (info.partners || []).forEach(function(p){
+    var hr = safeHref(p.link); if(!hr) return;
+    var a = h('a'); a.href = hr; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    var im = h('img'); im.src = p.img; im.alt = p.name; im.loading = 'lazy'; a.appendChild(im);
+    a.appendChild(h('span', null, p.name)); bx.appendChild(a);
+  });
+  var cx = h('button','x', DLV().x); cx.onclick = function(){ pshow = false; render(); }; bx.appendChild(cx);
+  ov.onclick = function(e){ if(e.target === ov){ pshow = false; render(); } };
+  return ov;
+}
 var QKTX = {
   ko:{title:'자주 쓰는 요청',send:'직원에게 요청 보내기',more:'다른 요청 보내기',hold:'길게 누르면 수량을 정할 수 있어요',cancel:'취소'},
   en:{title:'Quick requests',send:'Send request to staff',more:'Send another request',hold:'Press and hold to choose a quantity',cancel:'Cancel'},
@@ -410,7 +436,7 @@ function boot(){
 }
 boot();
 // 시간이 지나 버튼이 바뀌어야 하면 다시 불러옴 (5분마다, 화면이 다시 보일 때)
-function refreshInfo(){ if(!info || tbusy) return; api({action:'qr_info'}).then(function(r){ if(r.s===200 && r.d.ok){ var ch = r.d.staff_open !== info.staff_open || r.d.tel !== info.tel || JSON.stringify(r.d.items) !== JSON.stringify(info.items); info = r.d; if(ch) render(); } }); }
+function refreshInfo(){ if(!info || tbusy) return; api({action:'qr_info'}).then(function(r){ if(r.s===200 && r.d.ok){ var ch = r.d.staff_open !== info.staff_open || r.d.tel !== info.tel || JSON.stringify(r.d.items) !== JSON.stringify(info.items) || JSON.stringify(r.d.partners) !== JSON.stringify(info.partners); info = r.d; if(ch) render(); } }); }
 setInterval(refreshInfo, 300000);
 document.addEventListener('visibilitychange', function(){ if(!document.hidden) refreshInfo(); });
 })();
