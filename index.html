@@ -1516,6 +1516,20 @@ function rmDraw(main){
       g.appendChild(b);
     });
     p.appendChild(g);
+    var ao = el('button','big','전체 객실 퇴실 처리 (수동)');
+    ao.style.cssText = 'margin-top:12px;background:#d92d20;color:#fff';
+    ao.onclick = function(){
+      var t = rmData.filter(function(x){ return x.state !== 'out'; });
+      if(!t.length){ toast('이미 모든 객실이 퇴실 상태입니다'); return; }
+      if(!confirm('전체 ' + t.length + '개 객실을 퇴실 처리합니다. 계속할까요?')) return;
+      ao.disabled = true; ao.textContent = '처리 중...';
+      Promise.all(t.map(function(rm){ return ccPost({ action:'rm_set', room_id:rm.id, state:'out', by:'카운터' }).then(function(r){ return r.status === 200; }); })).then(function(res){
+        var ok = res.filter(Boolean).length;
+        toast(ok === t.length ? '전체 ' + ok + '개 객실 퇴실 처리 완료' : ok + '개 처리, ' + (t.length - ok) + '개 실패 – 다시 눌러 주세요');
+        rmLoad();
+      });
+    };
+    p.appendChild(ao);
     var memos = rmData.filter(function(x){ return x.memo; });
     var sm = el('div'); sm.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:10px 12px;margin:12px 0;background:#1c1c21';
     var st = el('div', null, '📝 메모 한눈에 보기 (' + memos.length + '개)'); st.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:6px'; sm.appendChild(st);
