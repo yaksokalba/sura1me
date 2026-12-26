@@ -125,6 +125,10 @@
     header .dot{grid-column:12;grid-row:1;justify-self:end;align-self:center}
     header .gear{grid-column:span 4}
     header:has(#ccb:not([hidden])) .gear:nth-of-type(-n+4){grid-column:span 3}
+    header:has(#ccb:not([hidden])){grid-template-columns:repeat(10,minmax(0,1fr))}
+    header:has(#ccb:not([hidden])) h1{grid-column:1/10}
+    header:has(#ccb:not([hidden])) .dot{grid-column:10}
+    header:has(#ccb:not([hidden])) .gear:nth-of-type(n){grid-column:span 2;padding:11px 2px;font-size:14px;white-space:nowrap;text-align:center}
   }
 </style>
 <style id="hcTheme" media="not all">
