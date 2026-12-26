@@ -179,8 +179,8 @@
   <button class="gear" id="ccb" hidden>콜센터</button>
   <button class="gear" id="rmb" hidden>객실</button>
   <button class="gear" id="qmb" hidden>QR관리</button>
-  <button class="gear" id="calb" hidden>예약</button>
-  <button class="gear" id="pgb" hidden>PG연결</button>
+  <button class="gear" id="calb" hidden style="display:none!important">예약</button>
+  <button class="gear" id="pgb" hidden style="display:none!important">PG연결</button>
   <button class="gear" id="admin" hidden>관리</button>
   <button class="gear" id="gear" hidden>설정</button>
 </header>
@@ -1466,7 +1466,9 @@ function rmShow(){
   ccDraw(); rmLoad();
   ccPost({ action:'cc_log' }).then(function(r){ if(r.status === 200 && r.data.msgs){ ccMsgs = r.data.msgs; if(rmView) ccDraw(); } });
 }
+var OFF_CAL_PG = true;   // 예약·PG연결 기능 꺼짐(코드는 보존). 다시 켜려면 false + 두 버튼의 style=display:none 제거
 function homeCalLoad(){
+  if(OFF_CAL_PG) return;
   if(!ccDevTok() && !ccPw) return;
   ccPost({ action:'cal_list' }).then(function(r){
     if(r.status !== 200 || !r.data || !r.data.ok){ C.homeFail = true; return; }
@@ -1953,6 +1955,7 @@ function pgCall(body){
   });
 }
 function pgOpen(){
+  if(OFF_CAL_PG) return;
   qrOpen = false; ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = false; pgView = true; PGD.loaded = false;
   ccDraw(); pgLoad();
 }
@@ -2088,6 +2091,7 @@ function calAggR(r){ var t = calBlank(); calItems(r).forEach(function(i){ t.all 
 function calOcc(date){ return C.resv.filter(function(r){ return r.checkin <= date && calAdd(r.checkin, r.nights) > date; }); }
 
 function calShow(){
+  if(OFF_CAL_PG) return;
   qrOpen = false; ccOpen = true; inAdmin = true; onMain = true; trView = false; recView = false; rmView = false; calView = true; C.loaded = false;
   ccDraw(); calLoad(null);
 }
