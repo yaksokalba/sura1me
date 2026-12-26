@@ -44,7 +44,9 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-syste
 .qsheet .ctl .n{min-width:48px;text-align:center;font-size:34px;font-weight:700}
 .greetrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
 .greetrow .bub{margin:0}
-.dlv{border:0;background:#f97316;color:#fff;border-radius:999px;padding:11px 16px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
+.dlv{border:0;background:linear-gradient(135deg,#ff7a18,#f43f5e);color:#fff;border-radius:999px;padding:12px 20px;font-size:18px;font-weight:800;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:8px;box-shadow:0 4px 14px rgba(244,63,94,.45);animation:dlvp 2.2s ease-in-out infinite}
+.dlv .ic{font-size:30px;line-height:1}
+@keyframes dlvp{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 .psheet .bx{max-height:82vh;max-height:calc(100dvh - 70px);overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 .psheet .x{position:sticky;bottom:0;background:var(--card);margin-top:6px;border-top:1px solid var(--line)}
 .psheet .tt{position:sticky;top:-18px;background:var(--card);padding:6px 0;z-index:1}
@@ -242,7 +244,7 @@ function render(){
   if(!info){ app.appendChild(h('div','center', errMsg || '…')); return; }
   app.appendChild(topBar());
   var gr = h('div','greetrow'); gr.appendChild(h('div','bub', t('greet')));
-  if(info.partners && info.partners.length){ var db = h('button','dlv', '\uD83C\uDF7D ' + DLV().t); db.onclick = function(){ pshow = true; render(); }; gr.appendChild(db); }
+  if(info.partners && info.partners.length){ var db = h('button','dlv'); db.appendChild(h('span','ic','\uD83D\uDEF5')); db.appendChild(h('span',null,DLV().t)); db.onclick = function(){ pshow = true; render(); }; gr.appendChild(db); }
   app.appendChild(gr);
   if(errMsg) app.appendChild(h('div','msg err', errMsg));
   var qb = quickBlock(); if(qb) app.appendChild(qb);
@@ -257,7 +259,7 @@ function DLV(){ var a = DLVT[lang] || DLVT.en; return {t:a[0], x:a[1]}; }
 function safeHref(u){ return /^(https?:\/\/|tel:)/i.test(String(u||'')) ? u : ''; }
 function partnerSheet(){
   var ov = h('div','qsheet psheet'), bx = h('div','bx'); ov.appendChild(bx);
-  bx.appendChild(h('div','tt', '\uD83C\uDF7D ' + DLV().t));
+  bx.appendChild(h('div','tt', '\uD83D\uDEF5 ' + DLV().t));
   var ORD = ['치킨','피자','족발·보쌈','중식','분식','한식','야식','카페·디저트'], groups = {}, names = [];
   (info.partners || []).forEach(function(p){ var g = p.sub || '기타'; if(!groups[g]){ groups[g] = []; names.push(g); } groups[g].push(p); });
   names.forEach(function(g){
