@@ -46,9 +46,11 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-syste
 .greetrow .bub{margin:0}
 .dlv{border:0;background:#f97316;color:#fff;border-radius:999px;padding:11px 16px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
 .psheet .bx{max-height:82vh;overflow:auto}
-.psheet a{display:block;margin:0 0 12px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--bg);color:var(--tx);text-decoration:none}
-.psheet a img{display:block;width:100%;height:auto}
-.psheet a span{display:block;padding:8px 12px;font-size:14px;font-weight:600}
+.psheet .sub{font-size:15px;font-weight:700;margin:14px 2px 8px;color:var(--tx)}
+.psheet .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.psheet a{display:block;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff;color:#111;text-decoration:none}
+.psheet a img{display:block;width:100%;aspect-ratio:1/1;object-fit:contain;background:#fff}
+.psheet a span{display:block;padding:5px 6px 7px;font-size:12px;font-weight:600;text-align:center;line-height:1.25;word-break:keep-all;background:var(--card);color:var(--tx)}
 .qsheet .x{width:100%;margin-top:8px;height:44px;border:0;background:none;color:var(--sub);font-size:15px;cursor:pointer}
 .tog.on{border-color:var(--pri);background:var(--pri);color:var(--priTx)}
 label.l{display:block;font-size:14px;color:var(--sub);margin:12px 0 6px}
@@ -254,11 +256,19 @@ function safeHref(u){ return /^(https?:\/\/|tel:)/i.test(String(u||'')) ? u : ''
 function partnerSheet(){
   var ov = h('div','qsheet psheet'), bx = h('div','bx'); ov.appendChild(bx);
   bx.appendChild(h('div','tt', '\uD83C\uDF7D ' + DLV().t));
-  (info.partners || []).forEach(function(p){
-    var hr = safeHref(p.link); if(!hr) return;
-    var a = h('a'); a.href = hr; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    var im = h('img'); im.src = p.img; im.alt = p.name; im.loading = 'lazy'; a.appendChild(im);
-    a.appendChild(h('span', null, p.name)); bx.appendChild(a);
+  var ORD = ['치킨','피자','족발·보쌈','중식','분식','한식','야식','카페·디저트'], groups = {}, names = [];
+  (info.partners || []).forEach(function(p){ var g = p.sub || '기타'; if(!groups[g]){ groups[g] = []; names.push(g); } groups[g].push(p); });
+  names.sort(function(a,b){ var x = ORD.indexOf(a), y = ORD.indexOf(b); x = x < 0 ? (a === '기타' ? 99 : 50) : x; y = y < 0 ? (b === '기타' ? 99 : 50) : y; return x - y; });
+  names.forEach(function(g){
+    bx.appendChild(h('div','sub', g));
+    var gr = h('div','grid');
+    groups[g].forEach(function(p){
+      var hr = safeHref(p.link); if(!hr) return;
+      var a = h('a'); a.href = hr; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      var im = h('img'); im.src = p.img; im.alt = p.name; im.loading = 'lazy'; a.appendChild(im);
+      a.appendChild(h('span', null, p.name)); gr.appendChild(a);
+    });
+    bx.appendChild(gr);
   });
   var cx = h('button','x', DLV().x); cx.onclick = function(){ pshow = false; render(); }; bx.appendChild(cx);
   ov.onclick = function(e){ if(e.target === ov){ pshow = false; render(); } };

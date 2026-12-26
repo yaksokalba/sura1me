@@ -539,14 +539,17 @@ function ptErr(j) {
   return m[j.error] || ('실패했어요. (' + (j.error || '오류') + ')');
 }
 function ptLoad() { PT.list = null; PT.msg = ''; PT.loading = true; ptCall({ action: 'partner_list' }).then(function (j) { PT.loading = false; if (j.ok) PT.list = j.partners; else PT.msg = ptErr(j); if (TAB === 'partner') render(); }); }
-function ptResize(file) {   // 사진을 가로 900px·JPEG로 줄여서 올림 (저장 용량·손님 데이터 절약)
+var PT_SUBS = ['치킨', '피자', '족발·보쌈', '중식', '분식', '한식', '야식', '카페·디저트', '기타'];
+function ptResize(file) {   // 로고를 전부 같은 크기(400x400 정사각형, 흰 배경, 잘리지 않게 안에 맞춤)로 편집
   return new Promise(function (res, rej) {
     var img = new Image(), u = URL.createObjectURL(file);
     img.onload = function () {
-      var w = Math.min(900, img.width), h = Math.round(img.height * w / img.width), c = document.createElement('canvas'); c.width = w; c.height = h;
-      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(u);
-      var q = 0.85, d = c.toDataURL('image/jpeg', q);
-      while (d.length > 700000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+      var S = 400, pad = 24, c = document.createElement('canvas'); c.width = S; c.height = S;
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+      var k = Math.min((S - pad * 2) / img.width, (S - pad * 2) / img.height), w = Math.round(img.width * k), h = Math.round(img.height * k);
+      g.imageSmoothingQuality = 'high'; g.drawImage(img, Math.round((S - w) / 2), Math.round((S - h) / 2), w, h); URL.revokeObjectURL(u);
+      var q = 0.9, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 400000 && q > 0.5) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
       res(d.split(',')[1]);
     };
     img.onerror = function () { rej(new Error('img')); }; img.src = u;
@@ -557,17 +560,23 @@ function ptForm(p) {   // p 없으면 새로 만들기
   var nm = el('input'); nm.type = 'text'; nm.maxLength = 40; nm.placeholder = '업체 이름 (예: 맛나치킨)'; nm.value = p ? p.name : '';
   var lk = el('input'); lk.type = 'text'; lk.maxLength = 500; lk.placeholder = '누르면 이동할 링크 (https://… 또는 tel:010…)'; lk.value = p ? p.link : '';
   var fi = el('input'); fi.type = 'file'; fi.accept = 'image/*';
-  var pv = el('img'); pv.style.cssText = 'display:block;max-width:100%;max-height:140px;border-radius:10px;margin:8px 0'; if (p && p.img) pv.src = p.img; else pv.style.display = 'none';
+  var pv = el('img'); pv.style.cssText = 'display:block;width:110px;height:110px;object-fit:contain;background:#fff;border:1px solid #e5e7eb;border-radius:14px;margin:8px 0'; if (p && p.img) pv.src = p.img; else pv.style.display = 'none';
   var up = null;
   fi.onchange = function () { var fl = fi.files[0]; if (!fl) return; ptResize(fl).then(function (b) { up = b; pv.src = 'data:image/jpeg;base64,' + b; pv.style.display = 'block'; }).catch(function () { alert('사진을 읽지 못했어요.'); }); };
   [nm, lk].forEach(function (i) { i.style.cssText = 'width:100%;margin:4px 0;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:15px'; });
-  f.appendChild(nm); f.appendChild(lk); f.appendChild(el('div', 'hint', '배너 사진 (가로로 긴 사진이 예뻐요)')); f.appendChild(fi); f.appendChild(pv);
+  var sb = el('select'); sb.style.cssText = 'width:100%;margin:4px 0;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:15px';
+  var cur = p ? (p.sub || '기타') : '치킨', known = PT_SUBS.indexOf(cur) >= 0;
+  PT_SUBS.concat(['직접 입력']).forEach(function (n) { var o = el('option', null, n); o.value = n; if (n === (known ? cur : '직접 입력')) o.selected = true; sb.appendChild(o); });
+  var sc = el('input'); sc.type = 'text'; sc.maxLength = 10; sc.placeholder = '분류 이름 (예: 곱창)'; sc.value = known ? '' : cur; sc.style.cssText = 'width:100%;margin:4px 0;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:15px;display:' + (known ? 'none' : 'block');
+  sb.onchange = function () { sc.style.display = sb.value === '직접 입력' ? 'block' : 'none'; };
+  f.appendChild(el('div', 'hint', '분류 (손님 화면에서 이 종류끼리 묶여 보여요)')); f.appendChild(sb); f.appendChild(sc);
+  f.appendChild(nm); f.appendChild(lk); f.appendChild(el('div', 'hint', '로고 사진 (올리면 자동으로 같은 크기 정사각형이 돼요)')); f.appendChild(fi); f.appendChild(pv);
   var ac = null;
   if (p) { var lb = el('label', 'chk'); ac = el('input'); ac.type = 'checkbox'; ac.checked = p.active; lb.appendChild(ac); lb.appendChild(document.createTextNode('손님 화면에 보이기')); f.appendChild(lb); }
   var sv = el('button', 'btn', p ? '저장' : '추가'); sv.style.marginTop = '8px';
   sv.onclick = function () {
     if (PT.busy) return; PT.busy = true; sv.disabled = true;
-    var b = { action: 'partner_save', name: nm.value, link: lk.value, active: ac ? ac.checked : true };
+    var b = { action: 'partner_save', sub: (sb.value === '직접 입력' ? sc.value.trim() : sb.value) || '기타', name: nm.value, link: lk.value, active: ac ? ac.checked : true };
     if (p) b.id = p.id; if (up) { b.image = up; b.mime = 'image/jpeg'; }
     ptCall(b).then(function (j) { PT.busy = false; if (j.ok) { PT.list = j.partners; PT.msg = '저장했어요.'; render(); } else { sv.disabled = false; alert(ptErr(j)); } });
   };
@@ -595,7 +604,7 @@ function vPartner(B, v) {
   PT.list.forEach(function (p, i) {
     var row = el('div'); row.style.cssText = 'border-top:1px solid #e5e7eb;padding:10px 0';
     var bar = el('div'); bar.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:6px';
-    var t = el('b', null, (p.active ? '' : '(숨김) ') + p.name); t.style.flex = '1';
+    var t = el('b', null, (p.active ? '' : '(숨김) ') + '[' + (p.sub || '기타') + '] ' + p.name); t.style.flex = '1';
     var mv = function (d) { var ids = PT.list.map(function (x) { return x.id; }), j = i + d; if (j < 0 || j >= ids.length) return; var x = ids[i]; ids[i] = ids[j]; ids[j] = x; ptCall({ action: 'partner_sort', ids: ids }).then(function (r) { if (r.ok) { PT.list = r.partners; render(); } }); };
     var up = el('button', 'btn gray', '▲'), dn = el('button', 'btn gray', '▼'); [up, dn].forEach(function (b) { b.style.cssText = 'margin:0;padding:6px 10px'; });
     up.onclick = function () { mv(-1); }; dn.onclick = function () { mv(1); };
