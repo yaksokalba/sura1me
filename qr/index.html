@@ -423,7 +423,7 @@ function callBlock(){   // 직원 호출 시간 밖: 안내 + (전화걸기 시�
 }
 function chatBlock(){   // 메인 화면 아래에 바로 보이는 AI 문자 채팅 (비밀번호 없음, 하루 한도 있음)
   var wrap = h('div'); wrap.style.marginTop = '14px';
-  wrap.appendChild(h('div','hint', staffMode() ? (STFTX[lang]||STFTX.en).hint : tx('hint')));
+  if(!staffMode()) wrap.appendChild(h('div','hint', tx('hint')));
   var box = h('div'); box.id = 'cl';
   box.appendChild(h('div','cb st', tx('hello')));
   tlog.forEach(function(m){ box.appendChild(h('div','cb ' + (m.me ? 'me' : (m.seen ? 'seen' : 'st')), m.text)); });
