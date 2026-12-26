@@ -89,9 +89,11 @@
   <!-- 관리 -->
   <section id="tab-admin" class="hide">
     <div class="card">
-      <b>펜션 안내 정보</b>
-      <p class="hint">AI가 손님에게 답할 때 쓰는 내용이에요. 입실·퇴실 시간, 와이파이, 바비큐, 반려동물, 주차, 환불 규정, 계좌·결제 방법, 위치 등을 자유롭게 적어 주세요.</p>
-      <textarea id="info" placeholder="예) 입실 15시, 퇴실 11시&#10;와이파이: 객실 TV 옆 안내문&#10;바비큐: 1세트 3만원, 18~21시&#10;반려동물 불가&#10;환불: 7일 전 100%, 3일 전 50%, 이후 불가"></textarea>
+      <b>🔒 헤이콜 펜션정보</b>
+      <p class="hint">여기에 적은 내용을 <b>손님 QR의 AI 채팅이 읽고 그대로 답해요.</b> 한국어로만 적으시면, 손님이 영어·일본어 등으로 물어도 AI가 그 언어로 답해요. 이 화면은 관리자 비밀번호를 아는 사람만 열고 고칠 수 있어요.</p>
+      <p class="hint">적어 두면 좋은 것: 입실·퇴실 시간 / 와이파이 / 바비큐·수영장·스파 이용법과 시간 / 주차 / 반려동물 / 쓰레기·분리수거 / 주변 맛집·편의점 / 환불 규정 / 계좌·결제 방법 / 위치·찾아오는 길. 적혀 있지 않은 건 AI가 "직원에게 확인해 볼게요"라고 해요.</p>
+      <textarea id="info" maxlength="4000" style="min-height:260px" placeholder="예) 입실 15시, 퇴실 11시&#10;와이파이: 객실 TV 옆 안내문&#10;바비큐: 1세트 3만원, 18~21시&#10;반려동물 불가&#10;환불: 7일 전 100%, 3일 전 50%, 이후 불가"></textarea>
+      <p class="hint" id="infoCnt" style="text-align:right">0 / 4000자</p>
     </div>
     <div class="card" id="jgCard">
       <b>객실 (정온 PMS 연동)</b>
@@ -107,7 +109,7 @@
       <button class="btn sub" id="btnAddRoom">객실 추가</button>
     </div>
     <div class="card">
-      <button class="btn" id="btnSave">저장 (안내 정보)</button>
+      <button class="btn" id="btnSave">저장 (헤이콜 펜션정보)</button>
       <p class="status" id="saveMsg"></p>
     </div>
     <div class="card">
@@ -392,11 +394,13 @@ $('btnQrPrint').onclick = function () {
   });
 };
 function fillAdmin(j) {
-  $('info').value = j.info || '';
+  $('info').value = j.info || ''; infoCnt();
   var box = $('rooms'); box.innerHTML = '';
   (j.rooms || []).forEach(function (r) { box.appendChild(roomRow(r)); });
   loadJgRooms();
 }
+function infoCnt(){ $('infoCnt').textContent = $('info').value.length + ' / 4000자'; }
+$('info').oninput = infoCnt;
 $('btnAddRoom').onclick = function () { $('rooms').appendChild(roomRow({ name: '', cap_std: 2, cap_max: 4, price: 0 })); };
 $('btnSave').onclick = function () {
   var rooms = [];
