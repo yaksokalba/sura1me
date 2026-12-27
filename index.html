@@ -3540,7 +3540,18 @@ $('gear').onclick = function(){
   inAdmin = false;
   renderShops();      // 실행 중인 가게는 연결을 끊지 않고 목록만 보여줌
 };
-$('admin').onclick = function(){ if(mode === 'counter') openAdmin(); };
+$('admin').onclick = function(){
+  if(mode !== 'counter') return;
+  if(ccPw){ openAdmin(); return; }
+  ccAskPw().then(function(pw){        // 관리에 들어갈 때 관리자 비밀번호 확인 (저장할 때는 다시 안 물음)
+    if(!pw) return;
+    ccPw = pw;
+    ccPostRaw({ action:'cc_qr_get' }).then(function(r){
+      if(r.status === 200){ openAdmin(); }
+      else { ccPw = ''; toast(r.status === 429 ? '비밀번호를 여러 번 틀려 잠시 막혔습니다' : r.status === 403 ? '관리자 비밀번호가 맞지 않습니다' : '확인하지 못했습니다 – 다시 시도해주세요'); }
+    });
+  });
+};
 
 function boot(){
   if(shops.length){
