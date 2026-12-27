@@ -1730,16 +1730,19 @@ function qrDraw(){
   var tiles = [];
   shown.forEach(function(it){
     var t = el('div'); t.dataset.k = it.key;
-    t.style.cssText = 'position:relative;min-height:64px;border-radius:16px;border:2px solid ' + (qrSel === it.key ? '#4da3ff' : '#3a3a42') + ';background:' + (it.color || '#1c1c21') + ';' + (it.color ? 'color:#fff;' : '') + 'display:flex;align-items:center;justify-content:center;text-align:center;padding:8px 30px 8px 10px;font-weight:700;font-size:16px;word-break:break-word;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;' + (it.active === false ? 'opacity:.45;' : '');
+    t.style.cssText = 'position:relative;min-height:64px;border-radius:16px;border:2px solid ' + (qrSel === it.key ? '#4da3ff' : '#3a3a42') + ';background:' + (it.color || '#1c1c21') + ';' + (it.color ? 'color:#fff;' : '') + 'display:flex;align-items:center;justify-content:center;text-align:center;padding:8px 30px 8px 10px;font-weight:700;font-size:16px;word-break:break-word;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;' + (it.active === false ? 'opacity:.45;' : '');
     t.textContent = (it.is_folder ? '\uD83D\uDCC1 ' : '') + (it.name_ko || (it.is_folder ? '(새 폴더)' : '(새 버튼)'));
     var hn = el('span', null, '\u283F'); hn.style.cssText = 'position:absolute;right:2px;top:0;bottom:0;width:30px;display:flex;align-items:center;justify-content:center;font-size:22px;color:' + (it.color ? '#ffffffcc' : '#9a9aa5') + ';touch-action:none;cursor:grab';
     t.appendChild(hn);
     t.onclick = function(){ if(dragMoved) return; if(it.is_folder && qrSel === it.key){ qrFolder = it.key; qrSel = ''; } else qrSel = (qrSel === it.key ? '' : it.key); qrDraw(); };
     hn.onpointerdown = function(e){ startDrag(e, it, t, false); };
-    (function(){ var tmr = null, px = 0, py = 0;
-      t.addEventListener('pointerdown', function(e){ if(e.target === hn) return; px = e.clientX; py = e.clientY; clearTimeout(tmr); tmr = setTimeout(function(){ tmr = null; startDrag(e, it, t, true); }, 380); });
-      t.addEventListener('pointermove', function(e){ if(tmr && Math.abs(e.clientX - px) + Math.abs(e.clientY - py) > 8){ clearTimeout(tmr); tmr = null; } });
-      ['pointerup','pointercancel','pointerleave'].forEach(function(n){ t.addEventListener(n, function(){ if(tmr){ clearTimeout(tmr); tmr = null; } }); });
+    (function(){ var tmr = null, px = 0, py = 0, ly = 0, sc = false;
+      t.addEventListener('pointerdown', function(e){ if(e.target === hn) return; px = e.clientX; py = ly = e.clientY; sc = false; clearTimeout(tmr); tmr = setTimeout(function(){ tmr = null; startDrag(e, it, t, true); }, 380); });
+      t.addEventListener('pointermove', function(e){
+        if(tmr && Math.abs(e.clientX - px) + Math.abs(e.clientY - py) > 8){ clearTimeout(tmr); tmr = null; sc = true; }
+        if(sc){ var s0 = qrScroller(); s0.scrollTop += ly - e.clientY; ly = e.clientY; if(Math.abs(e.clientY - py) > 8) dragMoved = true; }
+      });
+      ['pointerup','pointercancel','pointerleave'].forEach(function(n){ t.addEventListener(n, function(){ if(tmr){ clearTimeout(tmr); tmr = null; } if(sc){ sc = false; setTimeout(function(){ dragMoved = false; }, 60); } }); });
       t.addEventListener('contextmenu', function(e){ e.preventDefault(); });
     })();
     grid.appendChild(t); tiles.push(t);
@@ -1747,6 +1750,11 @@ function qrDraw(){
   p.appendChild(grid);
   if(!curF && shown.some(function(x){ return x.is_folder; })) p.appendChild(el('p','hint','폴더는 한 번 누르면 수정, 한 번 더 누르면 안으로 들어갑니다.'));
   var dragMoved = false;
+  function qrScroller(){
+    var n = grid.parentNode;
+    while(n && n !== document.body){ var o = getComputedStyle(n).overflowY; if((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; n = n.parentNode; }
+    return document.scrollingElement || document.documentElement;
+  }
   function flip(fn){
     var kids = Array.prototype.slice.call(grid.children), first = kids.map(function(k){ return k.getBoundingClientRect(); });
     fn();
@@ -1760,7 +1768,7 @@ function qrDraw(){
   }
   function startDrag(e, it, t, immediate){
     if(e.cancelable) e.preventDefault(); e.stopPropagation(); dragMoved = false;
-    var sx = e.clientX, sy = e.clientY, ghost = null, lastSwap = 0, r0 = t.getBoundingClientRect(), offX = 0, offY = 0;
+    var sx = e.clientX, sy = e.clientY, ghost = null, lastSwap = 0, asT = null, curSp = 0, r0 = t.getBoundingClientRect(), offX = 0, offY = 0;
     function lift(){
       ghost = t.cloneNode(true);
       ghost.style.cssText += ';position:fixed;left:' + r0.left + 'px;top:' + r0.top + 'px;width:' + r0.width + 'px;height:' + r0.height + 'px;z-index:9999;pointer-events:none;box-shadow:0 12px 28px #000a;transition:transform .15s ease,box-shadow .15s;transform:scale(1.08)';
@@ -1776,6 +1784,8 @@ function qrDraw(){
       if(!dragMoved && Math.abs(dx) + Math.abs(dy) < 8) return;
       if(!ghost){ dragMoved = true; lift(); }
       ghost.style.transition = 'box-shadow .15s'; ghost.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(1.08)';
+      var vh = window.innerHeight, sp = ev.clientY < 90 ? -14 : (ev.clientY > vh - 90 ? 14 : 0);
+      curSp = sp; if(sp && !asT){ asT = setInterval(function(){ qrScroller().scrollTop += curSp; }, 16); } else if(!sp && asT){ clearInterval(asT); asT = null; }
       var now = Date.now(); if(now - lastSwap < 140) return;
       var u = null, kids = Array.prototype.slice.call(grid.children);
       for(var i = 0; i < kids.length; i++){
@@ -1799,7 +1809,7 @@ function qrDraw(){
       setTimeout(function(){ dragMoved = false; }, 50); qrDraw();
     }
     function up(){
-      document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); document.removeEventListener('touchmove', tm);
+      document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); document.removeEventListener('touchmove', tm); if(asT){ clearInterval(asT); asT = null; }
       if(!ghost){ dragMoved = false; return; }
       var r = t.getBoundingClientRect();
       ghost.style.transition = 'transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s';
