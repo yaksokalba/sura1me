@@ -2810,8 +2810,8 @@ function openAdmin(){
 
   var save = el('button','big','저장');
   save.onclick = function(){
-    var a = pw.value;
-    if(!a){ toast('관리자 비밀번호를 입력해주세요'); return; }
+    var a = pw.value || ccPw;
+    if(!a){ ccAskPw().then(function(x){ if(x){ pw.value = x; save.onclick(); } }); return; }   // 비밀번호 칸을 없앴으니 저장할 때 한 번 물어봄
     save.disabled = true;
     var newUnit = cleanUnit(ui.value);
     if(!newUnit){ save.disabled = false; toast('번호 이름을 입력해주세요'); return; }
@@ -2839,6 +2839,7 @@ function openAdmin(){
       if(off) c.style.display = 'none';
     });
   })();
+  pw.style.display = 'none'; if(pw.previousSibling) pw.previousSibling.style.display = 'none';   // 관리자 비밀번호 칸 숨김 (저장 시 팝업으로 확인)
   main.appendChild(p);
 }
 
