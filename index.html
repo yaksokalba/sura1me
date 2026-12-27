@@ -1722,7 +1722,7 @@ function qrDraw(){
   if(curF){
     fb = el('button','chip','\u2190 뒤로'); fb.onclick = function(){ qrFolder = ''; qrSel = ''; qrDraw(); };
     hd.appendChild(fb); hd.appendChild(el('b', null, '\uD83D\uDCC1 ' + (curF.name_ko || '폴더')));
-  } else hd.appendChild(el('span','hint','\uD83D\uDC47 손님 화면과 같은 모양입니다. 눌러서 수정, 꾹 누르거나 \u283F 를 잡고 끌면 다른 버튼이 비켜 주며 원하는 위치로 들어가요.'));
+  } else hd.appendChild(el('span','hint','\uD83D\uDC47 손님 화면과 같은 모양입니다. 눌러서 수정, 꾹 눌러서(0.4초) 끌면 다른 버튼이 비켜 주며 원하는 위치로 들어가요.'));
   p.appendChild(hd);
   var shown = items.filter(function(x){ return (x.parent || '') === qrFolder; });
   var grid = el('div'); grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0';
@@ -1730,14 +1730,11 @@ function qrDraw(){
   var tiles = [];
   shown.forEach(function(it){
     var t = el('div'); t.dataset.k = it.key;
-    t.style.cssText = 'position:relative;min-height:64px;border-radius:16px;border:2px solid ' + (qrSel === it.key ? '#4da3ff' : '#3a3a42') + ';background:' + (it.color || '#1c1c21') + ';' + (it.color ? 'color:#fff;' : '') + 'display:flex;align-items:center;justify-content:center;text-align:center;padding:8px 30px 8px 10px;font-weight:700;font-size:16px;word-break:break-word;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;' + (it.active === false ? 'opacity:.45;' : '');
+    t.style.cssText = 'position:relative;min-height:64px;border-radius:16px;border:2px solid ' + (qrSel === it.key ? '#4da3ff' : '#3a3a42') + ';background:' + (it.color || '#1c1c21') + ';' + (it.color ? 'color:#fff;' : '') + 'display:flex;align-items:center;justify-content:center;text-align:center;padding:8px 10px;font-weight:700;font-size:16px;word-break:break-word;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;' + (it.active === false ? 'opacity:.45;' : '');
     t.textContent = (it.is_folder ? '\uD83D\uDCC1 ' : '') + (it.name_ko || (it.is_folder ? '(새 폴더)' : '(새 버튼)'));
-    var hn = el('span', null, '\u283F'); hn.style.cssText = 'position:absolute;right:2px;top:0;bottom:0;width:30px;display:flex;align-items:center;justify-content:center;font-size:22px;color:' + (it.color ? '#ffffffcc' : '#9a9aa5') + ';touch-action:none;cursor:grab';
-    t.appendChild(hn);
     t.onclick = function(){ if(dragMoved) return; if(it.is_folder && qrSel === it.key){ qrFolder = it.key; qrSel = ''; } else qrSel = (qrSel === it.key ? '' : it.key); qrDraw(); };
-    hn.onpointerdown = function(e){ startDrag(e, it, t, true); };
     (function(){ var tmr = null, px = 0, py = 0, ly = 0, sc = false;
-      t.addEventListener('pointerdown', function(e){ if(e.target === hn) return; px = e.clientX; py = ly = e.clientY; sc = false; clearTimeout(tmr); tmr = setTimeout(function(){ tmr = null; startDrag(e, it, t, true); }, 380); });
+      t.addEventListener('pointerdown', function(e){ px = e.clientX; py = ly = e.clientY; sc = false; clearTimeout(tmr); tmr = setTimeout(function(){ tmr = null; startDrag(e, it, t, true); }, 380); });
       t.addEventListener('pointermove', function(e){
         if(tmr && Math.abs(e.clientX - px) + Math.abs(e.clientY - py) > 8){ clearTimeout(tmr); tmr = null; sc = true; }
         if(sc){ var s0 = qrScroller(); s0.scrollTop += ly - e.clientY; ly = e.clientY; if(Math.abs(e.clientY - py) > 8) dragMoved = true; }
