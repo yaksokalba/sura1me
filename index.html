@@ -2831,6 +2831,14 @@ function openAdmin(){
   var cancel = el('button','big alt','취소');
   cancel.onclick = closeAdmin;
   p.appendChild(save); p.appendChild(cancel);
+  /* 관리 화면에서 숨김: 번호 이름 · 숫자 읽는 방식 · 기본 문구 · 외국인 직원용 번역 · 직원 내보내기 (값은 그대로 유지돼 저장에 영향 없음) */
+  (function(){
+    var HIDE = ['번호 이름', '숫자 읽는 방식', '기본 문구', '외국인 직원용 번역', '직원 내보내기'], off = false, kids = Array.prototype.slice.call(p.children);
+    kids.forEach(function(c){
+      if(c.tagName === 'LABEL'){ var tx = c.textContent || ''; off = HIDE.some(function(k){ return tx.indexOf(k) === 0; }); }
+      if(off) c.style.display = 'none';
+    });
+  })();
   main.appendChild(p);
 }
 
