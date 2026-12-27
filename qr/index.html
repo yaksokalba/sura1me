@@ -316,6 +316,7 @@ function quickBlock(){
     if(it.p) return;
     if(it.f && !kidsOf(it).length) return;
     var b = h('button','qbtn', itemName(it)); b.type = 'button';
+    if(it.c && /^#[0-9a-fA-F]{6}$/.test(it.c)){ b.style.background = it.c; b.style.borderColor = it.c; b.style.color = '#fff'; }
     b.onclick = function(){ var ks = it.f ? kidsOf(it) : []; qsheet = it.f ? {it:it, kids:ks, q:{}} : {it:it, n:1}; render(); };
     grid.appendChild(b);
   });
