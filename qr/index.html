@@ -311,12 +311,12 @@ function quickBlock(){
   }
   var card = h('div','card'); card.appendChild(h('h3',null,QK().title));
   var grid = h('div','qgrid');
-  var kidsOf = function(it){ return it.key.length < 5 ? [] : info.items.filter(function(x){ return x.key !== it.key && x.key.indexOf(it.key) === 0; }); };
-  var isKid = function(it){ return info.items.some(function(x){ return x.key !== it.key && x.key.length >= 5 && it.key.indexOf(x.key) === 0; }); };
+  var kidsOf = function(it){ return info.items.filter(function(x){ return x.p === it.key; }); };
   info.items.forEach(function(it){
-    if(isKid(it)) return;
+    if(it.p) return;
+    if(it.f && !kidsOf(it).length) return;
     var b = h('button','qbtn', itemName(it)); b.type = 'button';
-    b.onclick = function(){ var ks = kidsOf(it); qsheet = ks.length ? {it:it, kids:ks, q:{}} : {it:it, n:1}; render(); };
+    b.onclick = function(){ var ks = it.f ? kidsOf(it) : []; qsheet = it.f ? {it:it, kids:ks, q:{}} : {it:it, n:1}; render(); };
     grid.appendChild(b);
   });
   card.appendChild(grid);

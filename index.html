@@ -1630,7 +1630,8 @@ function rmDraw(main){
   main.appendChild(p);
 }
 
-var qrOpen = false, qrData = null, qrView = 0, qrRemoved = [];
+var qrOpen = false, qrData = null, qrView = 0, qrRemoved = [], qrFolder = '';
+function qrNewKey(){ var c='abcdefghijklmnopqrstuvwxyz0123456789', k='c'; for(var i=0;i<8;i++) k += c.charAt(Math.floor(Math.random()*c.length)); return k; }
 function qrLoadLib(cb){
   if(window.qrcode) return cb();
   var sc = document.createElement('script'); sc.src = 'lib/qrcode.min.js';
@@ -1639,9 +1640,9 @@ function qrLoadLib(cb){
 }
 function qrLink(tok){ return new URL('qr/', location.href.split('#')[0].split('?')[0]).href + '?c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(tok); }
 function qrSvg(url){ var q = window.qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize:6, margin:2, scalable:true }); }
-function qrBack(){ qrInfo = false; qrOpen = false; qrView = 0; ccShow(); }
+function qrBack(){ qrInfo = false; qrOpen = false; qrView = 0; qrFolder = ''; ccShow(); }
 function qrShow(){
-  qrInfo = false; qrOpen = true; qrData = null; qrView = 0; qrRemoved = []; qrDraw();
+  qrInfo = false; qrOpen = true; qrData = null; qrView = 0; qrRemoved = []; qrFolder = ''; qrDraw();
   ccPost({ action:'cc_connect_get' }).then(function(r){ if(r.status === 200 && r.data.ok){ ccConn = r.data; if(qrOpen) qrDraw(); } });
   ccPost({ action:'cc_qr_get' }).then(function(r){
     if(r.status === 200 && r.data.rooms){ qrData = r.data; qrDraw(); }
@@ -1714,8 +1715,17 @@ function qrDraw(){
   p.appendChild(el('label', null, '손님 요청 버튼 (QR 찍으면 맨 위에 나와요)'));
   p.appendChild(el('p','hint','한글 이름만 적으면 8개 언어(한·영·일·중·태·베·몽·러)로 자동 번역됩니다. 손님이 누르면 직원 폰으로 바로 전달되고 AI는 쓰지 않습니다. "수량 선택"은 손님이 버튼을 누르면 +/−로 개수를 정하고 보내기를 눌러요. "누르기만"은 청소처럼 개수 없이 보내기만 눌러요.'));
   var items = qrData.items = qrData.items || [];
-  if(!items.length) p.appendChild(el('p','hint','아직 버튼이 없습니다. 아래 "버튼 추가"로 만들어 보세요. 예) 수건, 이불, 청소'));
-  items.forEach(function(it, ix){
+  var curF = qrFolder ? items.filter(function(x){ return x.is_folder && x.key === qrFolder; })[0] : null;
+  if(qrFolder && !curF) qrFolder = '';
+  if(curF){
+    var fh = el('div'); fh.style.cssText = 'display:flex;gap:8px;align-items:center;margin:6px 0';
+    var fb = el('button','chip','← 뒤로'); fb.onclick = function(){ qrFolder = ''; qrDraw(); };
+    var ft = el('b', null, '\uD83D\uDCC1 ' + (curF.name_ko || '폴더')); fh.appendChild(fb); fh.appendChild(ft); p.appendChild(fh);
+    p.appendChild(el('p','hint','이 폴더 안의 버튼입니다. 손님 화면에서 폴더를 누르면 이 버튼들이 나오고, 개수를 고른 뒤 한 번에 보냅니다.'));
+  }
+  var shown = items.filter(function(x){ return (x.parent || '') === qrFolder; });
+  if(!shown.length) p.appendChild(el('p','hint', curF ? '이 폴더는 비어 있습니다. 아래 "버튼 추가"로 만들어 보세요. 예) 샴푸, 비누' : '아직 버튼이 없습니다. 아래 "버튼 추가"로 만들어 보세요. 예) 수건, 청소 (여러 개를 묶으려면 "폴더 추가")'));
+  shown.forEach(function(it){
     var bx = el('div'); bx.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:8px 10px;margin:8px 0;background:#1c1c21';
     var r1 = el('div'); r1.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap';
     var nm = el('input'); nm.maxLength = 30; nm.placeholder = '버튼 이름 (예: 수건)'; nm.value = it.name_ko || ''; nm.style.cssText = 'flex:1;min-width:130px';
@@ -1726,26 +1736,34 @@ function qrDraw(){
     var mxw = el('span', null, '최대 '); mxw.appendChild(mx); mxw.style.cssText = 'white-space:nowrap';
     function sync(){ it.kind = kd.value; mxw.style.display = kd.value === 'one' ? 'none' : ''; }
     kd.onchange = sync; sync();
+    if(it.is_folder){ kd.style.display = 'none'; mxw.style.display = 'none'; nm.placeholder = '폴더 이름 (예: 어메니티)'; }
     var ac = el('input'); ac.type = 'checkbox'; ac.checked = it.active !== false; ac.style.cssText = 'width:22px;height:22px;flex:0 0 auto'; ac.onchange = function(){ it.active = ac.checked; };
     var acl = el('label', null, ' 사용'); acl.style.cssText = 'white-space:nowrap;display:flex;align-items:center;gap:4px'; acl.insertBefore(ac, acl.firstChild);
     var dl = el('button','chip','삭제');
     dl.onclick = function(){
       if(!confirm('"' + (it.name_ko || '이 버튼') + '" 버튼을 지울까요? (저장해야 반영됩니다)')) return;
-      if(it.key) qrRemoved.push(it.key);
-      items.splice(ix, 1); qrDraw();
+      if(!it._new) qrRemoved.push(it.key);
+      if(it.is_folder) items.slice().forEach(function(x){ if(x.parent === it.key){ if(!x._new) qrRemoved.push(x.key); items.splice(items.indexOf(x), 1); } });
+      items.splice(items.indexOf(it), 1); qrDraw();
     };
-    r1.appendChild(nm); r1.appendChild(kd); r1.appendChild(mxw); r1.appendChild(acl); r1.appendChild(dl); bx.appendChild(r1);
+    r1.appendChild(nm); r1.appendChild(kd); r1.appendChild(mxw);
+    if(it.is_folder){
+      var kn = items.filter(function(x){ return x.parent === it.key; }).length;
+      var op = el('button','chip sel','\uD83D\uDCC1 열기 (' + kn + '개)'); op.onclick = function(){ qrFolder = it.key; qrDraw(); }; r1.appendChild(op);
+    }
+    r1.appendChild(acl); r1.appendChild(dl); bx.appendChild(r1);
     var done = ['en','ja','zh','th','vi','mn','ru'].filter(function(l){ return it['name_' + l]; }).length;
-    var st = !it.key ? '저장하면 번역됩니다' : (done === 7 ? '번역 완료 (8개 언어)' : '번역 ' + (done + 1) + '/8 · 다시 저장하면 이어서 번역합니다');
+    var st = it._new ? '저장하면 번역됩니다' : (done === 7 ? '번역 완료 (8개 언어)' : '번역 ' + (done + 1) + '/8 · 다시 저장하면 이어서 번역합니다');
     var hn = el('div','hint', st + (it.name_en ? ' · 영어: ' + it.name_en : '')); hn.style.margin = '4px 0 0'; bx.appendChild(hn);
     p.appendChild(bx);
   });
   var arow = el('div'); arow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:6px 0';
-  var ad = el('button','chip','버튼 추가'); ad.onclick = function(){ if(items.length >= 30){ toast('버튼은 30개까지 만들 수 있어요'); return; } items.push({ kind:'qty', max_qty:4, active:true, name_ko:'' }); qrDraw(); };
+  var ad = el('button','chip','버튼 추가'); ad.onclick = function(){ if(items.length >= 60){ toast('버튼은 60개까지 만들 수 있어요'); return; } items.push({ key:qrNewKey(), _new:true, kind:'qty', max_qty:4, active:true, name_ko:'', parent:qrFolder, is_folder:false }); qrDraw(); };
+  var adf = el('button','chip','\uD83D\uDCC1 폴더 추가'); adf.onclick = function(){ if(items.length >= 60){ toast('버튼은 60개까지 만들 수 있어요'); return; } items.push({ key:qrNewKey(), _new:true, kind:'qty', max_qty:9, active:true, name_ko:'', parent:'', is_folder:true }); qrDraw(); };
   var sv = el('button','chip sel','저장 · 번역');
   sv.onclick = function(){
-    var out = items.filter(function(it){ return String(it.name_ko || '').trim(); }).map(function(it){ return { key:it.key, name_ko:String(it.name_ko).trim(), kind:it.kind === 'one' ? 'one' : 'qty', max_qty:it.max_qty || 4, active:it.active !== false }; });
-    items.forEach(function(it){ if(it.key && !String(it.name_ko || '').trim() && qrRemoved.indexOf(it.key) < 0) qrRemoved.push(it.key); });
+    var out = items.filter(function(it){ return String(it.name_ko || '').trim(); }).map(function(it){ return { key:it.key, name_ko:String(it.name_ko).trim(), kind:it.kind === 'one' ? 'one' : 'qty', max_qty:it.max_qty || 4, active:it.active !== false, folder:!!it.is_folder, parent:it.parent || '' }; });
+    items.forEach(function(it){ if(it.key && !it._new && !String(it.name_ko || '').trim() && qrRemoved.indexOf(it.key) < 0) qrRemoved.push(it.key); });
     sv.disabled = true; toast('저장하고 번역하는 중… (새 버튼은 몇 초 걸려요)');
     ccPost({ action:'cc_qr_items_save', items:out, remove:qrRemoved }).then(function(r){
       sv.disabled = false;
@@ -1753,7 +1771,7 @@ function qrDraw(){
       else if(!(r.data && r.data.cancelled)) toast('저장 실패');
     });
   };
-  arow.appendChild(ad); arow.appendChild(sv); p.appendChild(arow);
+  arow.appendChild(ad); if(!curF) arow.appendChild(adf); arow.appendChild(sv); p.appendChild(arow);
 
   /* 3) 객실별 QR */
   p.appendChild(el('div','sep'));
