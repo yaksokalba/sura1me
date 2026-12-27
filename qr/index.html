@@ -311,10 +311,11 @@ function quickBlock(){
   }
   var card = h('div','card'); card.appendChild(h('h3',null,QK().title));
   var grid = h('div','qgrid');
-  var kidsOf = function(it){ return info.items.filter(function(x){ return x.p === it.key; }); };
+  var hasAny = function(it, d){ return (d || 0) < 4 && info.items.some(function(x){ return x.p === it.key && (!x.f || hasAny(x, (d || 0) + 1)); }); };
+  var kidsOf = function(it){ return info.items.filter(function(x){ return x.p === it.key && (!x.f || hasAny(x)); }); };
   info.items.forEach(function(it){
     if(it.p) return;
-    if(it.f && !kidsOf(it).length) return;
+    if(it.f && !hasAny(it)) return;
     var b = h('button','qbtn', itemName(it)); b.type = 'button';
     if(it.c && /^#[0-9a-fA-F]{6}$/.test(it.c)){ b.style.background = it.c; b.style.borderColor = it.c; b.style.color = '#fff'; }
     b.onclick = function(){ var ks = it.f ? kidsOf(it) : []; qsheet = it.f ? {it:it, kids:ks, q:{}} : {it:it, n:1}; render(); };
@@ -329,6 +330,11 @@ function quickBlock(){
     if(qsheet.kids){
       qsheet.kids.forEach(function(k){
         var kmx = k.max || 5, row = h('div','krow'), nm = h('div','kn', itemName(k)), c = h('div','kc');
+        if(k.f){
+          var op = h('button',null,'\u203A'); op.onclick = function(){ qsheet = {it:k, kids:kidsOf(k), q:{}, back:qsheet}; render(); };
+          nm.style.cursor = 'pointer'; nm.onclick = op.onclick; if(k.c && /^#[0-9a-fA-F]{6}$/.test(k.c)) nm.style.color = k.c;
+          nm.textContent = '\uD83D\uDCC1 ' + itemName(k); c.appendChild(op); row.appendChild(nm); row.appendChild(c); bx.appendChild(row); return;
+        }
         var mi = h('button',null,'\u2212'), nn = h('span','n', String(qsheet.q[k.key] || 0)), pl = h('button',null,'+');
         mi.onclick = function(){ qsheet.q[k.key] = Math.max(0, (qsheet.q[k.key] || 0) - 1); render(); };
         pl.onclick = function(){ qsheet.q[k.key] = Math.min(kmx, (qsheet.q[k.key] || 0) + 1); render(); };
@@ -348,7 +354,7 @@ function quickBlock(){
       if(q.kids){ var arr = []; q.kids.forEach(function(k){ if(q.q[k.key]) arr.push({key:k.key, qty:q.q[k.key]}); }); sendQuick(arr); }
       else sendQuick([{key:q.it.key, qty:isOne ? 1 : q.n}]); };
     bx.appendChild(sb);
-    var cx = h('button','x', QK().cancel); cx.onclick = function(){ qsheet = null; render(); }; bx.appendChild(cx);
+    var cx = h('button','x', QK().cancel); cx.onclick = function(){ qsheet = qsheet.back || null; render(); }; bx.appendChild(cx);
     ov.onclick = function(e){ if(e.target === ov){ qsheet = null; render(); } };
     w.appendChild(ov);
   }
