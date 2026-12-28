@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>웨이팅 관리 (직원)</title><link rel="stylesheet" href="../event/style.css"></head>
+<body><div class="wrap"><h1>웨이팅 관리</h1>
+<div class="card" id="pinbox"><input id="pin" type="password" inputmode="numeric" placeholder="직원 번호(PIN)" autocomplete="off"><button class="wide" id="open">목록 열기</button></div>
+<p class="msg" id="msg"></p><div id="list"></div></div>
+<script src="../event/common.js"></script>
+<script>
+var PIN='', timer, ERR={nopin:'사장 관리 화면에서 직원 번호를 먼저 정해 주세요.',pin:'직원 번호가 틀렸습니다.',locked:'여러 번 틀려 10분간 잠겼습니다.'};
+function load(id,status){rpc('ev_wait_staff',{p_pin:PIN,p_id:id||null,p_status:status||null}).then(function(j){
+  if(!j.ok){clearInterval(timer);$('pinbox').hidden=false;$('list').textContent='';$('msg').textContent=ERR[j.error]||'불러오지 못했습니다.';return;}
+  $('pinbox').hidden=true;$('msg').textContent='';var l=$('list');l.textContent='';l.appendChild(el('p','대기 '+j.list.length+'팀','small'));
+  j.list.forEach(function(w){var c=el('div',null,'card');
+    c.appendChild(el('h2',w.no+'번 · '+w.name+' 님'+(w.status==='called'?' (호출함)':'')));
+    c.appendChild(el('div','성인 '+w.adults+' · 초등 '+w.kids+' · 유아 '+w.infants+' · 총 '+(w.adults+w.kids+w.infants)+'명'));
+    if(w.seat)c.appendChild(el('b',w.seat==='together'?'옆으로 나란히 희망':'따로 앉기 가능'));
+    var a=el('a',w.phone+' 전화하기');a.href='tel:'+w.phone;var p=el('p');p.appendChild(a);p.appendChild(el('span',' · '+w.at+' 접수','small'));c.appendChild(p);
+    [['호출','called'],['착석','seated'],['취소','cancelled']].forEach(function(s){var b=el('button',s[0],'sub');b.style.marginRight='8px';b.onclick=function(){if(s[1]!=='cancelled'||confirm(w.no+'번을 취소할까요?'))load(w.id,s[1]);};c.appendChild(b);});
+    l.appendChild(c);});
+}).catch(function(){$('msg').textContent='연결이 안 됩니다.';});}
+$('open').onclick=function(){PIN=$('pin').value;load();clearInterval(timer);timer=setInterval(function(){load();},10000);};
+</script></body></html>

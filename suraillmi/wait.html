@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>수라일미 웨이팅</title><link rel="stylesheet" href="../event/style.css">
+<style>.step{display:flex;align-items:center;gap:14px}.step button{width:48px;height:48px;padding:0;font-size:26px;background:#efe6d8;color:#2b1d12}.step b{min-width:30px;text-align:center;font-size:22px}
+.seat label{display:flex;gap:10px;align-items:center;border:1px solid #d8c8b0;border-radius:12px;padding:14px;margin:8px 0}.seat input{width:20px;height:20px}.no{font-size:72px;font-weight:800;color:#b23a1e;text-align:center;line-height:1.1}</style></head>
+<body><div class="wrap"><h1>수라일미 웨이팅</h1>
+<div id="form">
+<div class="card"><h2>인원</h2>
+  <div class="row"><span>성인</span><div class="step" data-k="adults"></div></div>
+  <div class="row"><span>초등학생</span><div class="step" data-k="kids"></div></div>
+  <div class="row"><span>유아</span><div class="step" data-k="infants"></div></div>
+  <p class="small" id="total"></p></div>
+<div class="card seat" id="seat" hidden><h2>6명 이상 자리 선택</h2>
+  <label><input type="radio" name="seat" value="together">옆으로 나란히 앉기 희망</label>
+  <label><input type="radio" name="seat" value="split">따로 앉아서 식사 가능</label></div>
+<div class="card">
+  <input id="name" type="text" placeholder="성함" maxlength="20" autocomplete="name">
+  <input id="phone" type="tel" inputmode="numeric" placeholder="휴대폰 번호 (010...)" maxlength="13" autocomplete="tel">
+  <label class="chk"><input type="checkbox" id="agree"><span><b>[필수]</b> 개인정보 수집·이용 동의<br><span class="small">수집: 성함·휴대폰 번호·인원 · 목적: 웨이팅 안내 · 보관: 당일까지, 이후 삭제 · 동의하지 않으면 여기서 접수할 수 없습니다(직원에게 말씀해 주세요).</span></span></label>
+  <label class="chk"><input type="checkbox" id="mkt"><span><b>[선택]</b> 할인·행사 광고 문자 수신 동의<br><span class="small">수집: 성함·휴대폰 번호 · 목적: 수라일미 광고 문자 발송 · 보관: 마지막 이용일부터 1년 · 동의하지 않아도 웨이팅할 수 있습니다.</span></span></label>
+  <button class="wide" id="go">웨이팅 접수</button></div>
+</div>
+<div class="card" id="done" hidden style="text-align:center">
+  <p id="who"></p><div class="no" id="no"></div><p class="msg" id="state" style="font-size:20px"></p>
+  <p class="small">이 화면은 10초마다 새로 확인합니다. 차례가 되면 카운터에서 불러 드립니다.</p>
+  <button class="sub" id="cancel">웨이팅 취소</button> <button class="sub" id="again" hidden>새로 접수하기</button></div>
+<p class="msg" id="msg"></p></div>
+<script src="../event/common.js"></script>
+<script>
+var N={adults:1,kids:0,infants:0}, KEY2='', timer;
+var ERR={name:'성함을 적어 주세요.',phone:'휴대폰 번호 11자리를 확인해 주세요.',people:'인원을 확인해 주세요. 성인은 1명 이상이어야 합니다.',seat:'6명 이상은 자리를 선택해 주세요.',agree:'필수 동의에 체크해 주세요.',dup:'이미 접수된 번호입니다. 카운터에 말씀해 주세요.',full:'오늘 접수가 마감되었습니다.'};
+function total(){var t=N.adults+N.kids+N.infants;$('total').textContent='총 '+t+'명';$('seat').hidden=t<6;return t;}
+Array.prototype.forEach.call(document.querySelectorAll('.step'),function(box){var k=box.dataset.k,v=el('b',N[k]);
+  function b(t,d){var x=el('button',t);x.type='button';x.setAttribute('aria-label',(d>0?'늘리기 ':'줄이기 ')+k);x.onclick=function(){N[k]=Math.min(20,Math.max(0,N[k]+d));v.textContent=N[k];total();};return x;}
+  box.appendChild(b('−',-1));box.appendChild(v);box.appendChild(b('+',1));});
+total();
+function save(k){KEY2=k;try{if(k)localStorage.setItem('evw',k);else localStorage.removeItem('evw');}catch(e){}}
+function reset(){save('');clearInterval(timer);$('done').hidden=true;$('form').hidden=false;$('msg').textContent='';}
+function show(j){$('form').hidden=true;$('done').hidden=false;$('msg').textContent='';
+  $('who').textContent=j.name+' 님 · 성인 '+j.adults+' 초등 '+j.kids+' 유아 '+j.infants+(j.seat?(j.seat==='together'?' · 나란히 희망':' · 따로 앉기 가능'):'');
+  $('no').textContent=j.no+'번';
+  $('state').textContent={waiting:'앞에 '+j.ahead+'팀 대기 중',called:'차례입니다! 카운터로 와 주세요.',seated:'입장하셨습니다. 맛있게 드세요.',cancelled:'취소되었습니다.'}[j.status];
+  var live=j.status==='waiting'||j.status==='called';$('cancel').hidden=!live;$('again').hidden=live;if(!live)clearInterval(timer);}
+function check(cancel){if(!KEY2)return;rpc('ev_wait_my',{p_key:KEY2,p_cancel:!!cancel}).then(function(j){if(j.ok)show(j);else reset();}).catch(function(){$('msg').textContent='연결을 확인해 주세요.';});}
+function watch(){clearInterval(timer);timer=setInterval(function(){check(false);},10000);}
+$('go').onclick=function(){var seat=document.querySelector('input[name=seat]:checked'), t=total(), b=$('go');
+  var bad=!$('name').value.trim()?'name':!/^010\d{8}$/.test(digits($('phone').value))?'phone':N.adults<1?'people':(t>=6&&!seat)?'seat':!$('agree').checked?'agree':'';
+  if(bad){$('msg').textContent=ERR[bad];$('msg').scrollIntoView({block:'center'});return;}
+  b.disabled=true;rpc('ev_wait_add',{p_name:$('name').value,p_phone:$('phone').value,p_adults:N.adults,p_kids:N.kids,p_infants:N.infants,p_seat:seat?seat.value:'',p_agree:true,p_marketing:$('mkt').checked}).then(function(j){
+    b.disabled=false;if(!j.ok){$('msg').textContent=ERR[j.error]||'접수하지 못했습니다.';return;}save(j.key);show(j);watch();window.scrollTo(0,0);
+  }).catch(function(){b.disabled=false;$('msg').textContent='연결이 안 됩니다. 카운터에 말씀해 주세요.';});};
+$('cancel').onclick=function(){if(confirm('웨이팅을 취소할까요?'))check(true);};
+$('again').onclick=reset;
+try{KEY2=localStorage.getItem('evw')||'';}catch(e){}
+if(KEY2){check(false);watch();}
+</script></body></html>
