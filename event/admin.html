@@ -2,8 +2,8 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>룰렛 이벤트 관리 (사장)</title><link rel="stylesheet" href="style.css"></head>
 <body><div class="wrap"><h1>이벤트 관리</h1>
-<div class="card" id="need" hidden><p>먼저 헤이콜 본사 관리 화면에 로그인한 뒤, <b>같은 탭에서</b> 이 화면으로 돌아오세요.</p>
-<p><a href="../ops/admin.html">① 본사 관리 로그인 열기</a></p><p class="small">로그인하면 주소창에 …/sura1me/event/admin.html 을 입력하거나 뒤로 가기를 눌러 돌아옵니다.</p><button class="sub" onclick="location.reload()">② 다시 확인</button></div>
+<div class="card" id="need" hidden><h2>사장 로그인</h2><input id="pw" type="password" placeholder="비밀번호 (8자 이상)" autocomplete="current-password">
+<button class="wide" id="login">로그인</button><button class="sub" id="setup" style="margin-top:10px">처음이면: 이 비밀번호로 만들기</button></div>
 <div id="app" hidden>
 <div class="card"><h2>현황</h2><div id="stats"></div></div>
 <div class="card"><h2>직원 번호(PIN)</h2><p class="small" id="pinstate"></p><input id="pin" type="password" inputmode="numeric" placeholder="숫자 4~8자리" autocomplete="new-password"><button class="wide" id="savepin">직원 번호 저장</button></div>
@@ -17,8 +17,8 @@
 </div><p class="msg" id="msg" style="position:sticky;bottom:8px"></p></div>
 <script src="common.js"></script>
 <script>
-var T='';try{T=sessionStorage.getItem('hq')||'';}catch(e){}
-var D=null, ERR={sum:'확률 합계가 100이 되어야 합니다.',prizes:'상품 이름과 숫자를 확인해 주세요.',pinformat:'숫자 4~8자리로 정해 주세요.'};
+var T='';try{T=sessionStorage.getItem('evo')||'';}catch(e){}
+var D=null, ERR={pw:'비밀번호가 틀렸습니다.',nopw:'아직 비밀번호가 없습니다. 아래 버튼으로 만들어 주세요.',closed:'이미 비밀번호가 있거나 만들기 기간이 끝났습니다.',short:'8자 이상으로 정해 주세요.',locked:'여러 번 틀려 10분간 잠겼습니다.',sum:'확률 합계가 100이 되어야 합니다.',prizes:'상품 이름과 숫자를 확인해 주세요.',pinformat:'숫자 4~8자리로 정해 주세요.'};
 function call(action,data){return rpc('ev_admin',{p_token:T,p_action:action,p_data:data||{}}).then(function(j){
   if(j.error==='login'){$('app').hidden=true;$('need').hidden=false;}else if(!j.ok)$('msg').textContent=ERR[j.error]||'처리하지 못했습니다.';return j;}).catch(function(){$('msg').textContent='연결이 안 됩니다.';return {};});}
 function render(j){D=j;$('app').hidden=false;var s=j.stats;
@@ -39,5 +39,9 @@ $('backup').onclick=function(){call('backup').then(function(j){if(!j.ok)return;v
 $('restore').onclick=function(){$('file').click();};
 $('file').onchange=function(){var f=this.files[0];this.value='';if(!f)return;f.text().then(function(t){var d=JSON.parse(t);if(!d.members||!d.coupons)throw 0;
   return call('restore',d).then(function(j){if(!j.ok)return;var msg='손님 '+j.members+'명, 쿠폰 '+j.coupons+'장을 되살렸습니다.';call('load').then(done(msg));});}).catch(function(){$('msg').textContent='백업 파일이 아닙니다.';});};
+function enter(setup){$('msg').textContent='';rpc('ev_login',{p_pw:$('pw').value,p_setup:setup}).then(function(j){
+  if(!j.ok){$('msg').textContent=ERR[j.error]||'처리하지 못했습니다.';return;}T=j.token;try{sessionStorage.setItem('evo',T);}catch(e){}$('pw').value='';$('need').hidden=true;
+  call('load').then(function(k){if(k.ok)render(k);});}).catch(function(){$('msg').textContent='연결이 안 됩니다.';});}
+$('login').onclick=function(){enter(false);};$('setup').onclick=function(){enter(true);};
 if(!T)$('need').hidden=false;else call('load').then(function(j){if(j.ok)render(j);});
 </script></body></html>
