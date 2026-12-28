@@ -382,7 +382,8 @@ var STFTX = {
   ru:{ph:'Введите сообщение для персонала',hint:'Сообщение уходит прямо на телефон персонала (без ИИ) и переводится на их язык.'}
 };
 function hasHangul(x){ return /[\u3131-\u318e\uac00-\ud7a3]/.test(x); }
-function staffMode(){ return !!(info && info.staff_open !== false); }
+var STAFF_DIRECT = false;   // true 로 바꾸면 직원 근무시간에는 글이 AI 없이 직원 폰으로 바로 전달(예전 방식). false: 항상 AI가 펜션정보로 답하고, 직원이 할 일은 손님 확인 후 직원에게 전달
+function staffMode(){ return STAFF_DIRECT && !!(info && info.staff_open !== false); }
 function staffSend(q){
   q = String(q||'').trim().slice(0,120); if(!q || tbusy) return; beepPrime();
   tlog.push({me:true, text:q}); tbusy = true; tinput = ''; render();
