@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>수라일미 룰렛 이벤트</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap">
+<h1>🍚 수라일미 행운 룰렛</h1>
+<p class="small" style="text-align:center">청주 율량동 한식 정식 · 꽝 없이 100% 당첨</p>
+<div class="video" id="video" hidden></div>
+<div class="wheelbox"><div class="pin"></div><canvas id="wheel" width="640" height="640"></canvas></div>
+<p class="small" style="text-align:center">상품별 당첨 확률은 서로 다릅니다.</p>
+<div class="card">
+  <input id="phone" type="tel" inputmode="numeric" placeholder="휴대폰 번호 (010...)" maxlength="13" autocomplete="tel">
+  <label class="chk"><input type="checkbox" id="agree"><span><b>[필수]</b> 개인정보 수집·이용 동의 (만 14세 이상)<br><span class="small">수집: 휴대폰 번호 · 목적: 이벤트 참여와 쿠폰 관리 · 보관: 마지막 이용일부터 1년 후 삭제 · 동의하지 않으면 참여할 수 없습니다. 삭제 요청은 매장에 말씀해 주세요.</span></span></label>
+  <label class="chk"><input type="checkbox" id="mkt"><span><b>[선택]</b> 수라일미 할인·행사 문자(광고) 받기<br><span class="small">동의하지 않아도 룰렛에 참여할 수 있습니다.</span></span></label>
+  <button class="wide" id="spin">룰렛 돌리기</button>
+  <p class="msg" id="msg"></p>
+  <button class="sub" id="mine">내 쿠폰 보기</button>
+</div>
+<div class="card" id="box" hidden><h2>내 쿠폰함</h2><div id="list"></div>
+<p class="small">· 다음 방문부터 사용 · 하루 1장 · 사용할 때 직원에게 전화번호를 말씀해 주세요.</p></div>
+<div class="card"><h2>상품</h2><div id="prizes"></div><p class="small">하루 한 번 참여할 수 있고, 쿠폰은 받은 날부터 <span id="days">30</span>일 안에 사용해야 합니다. 1·2등은 월 수량이 정해져 있어 소진되면 나오지 않습니다.</p></div>
+</div>
+<script src="common.js"></script>
+<script>
+var COLORS=['#b23a1e','#e0a526','#3f7d4e','#8c5a3c','#2f6690'], LABEL=['1등','2등','3등','4등','5등'], rot=0;
+(function draw(){var c=$('wheel').getContext('2d'),a=2*Math.PI/10;
+  for(var i=0;i<10;i++){var s=-Math.PI/2+i*a;c.beginPath();c.moveTo(320,320);c.arc(320,320,316,s,s+a);c.fillStyle=COLORS[i%5];c.fill();
+    c.save();c.translate(320,320);c.rotate(s+a/2);c.fillStyle='#fff';c.font='bold 40px sans-serif';c.textAlign='right';c.textBaseline='middle';c.fillText(LABEL[i%5],292,0);c.restore();}
+  c.beginPath();c.arc(320,320,54,0,7);c.fillStyle='#fff';c.fill();})();
+function device(){var d;try{d=localStorage.getItem('evd');}catch(e){}
+  if(!d){d=Date.now().toString(36)+Math.random().toString(36).slice(2,12);try{localStorage.setItem('evd',d);}catch(e){}}return d;}
+function coupons(list){$('box').hidden=false;var l=$('list');l.textContent='';
+  if(!list.length){l.appendChild(el('p','사용할 수 있는 쿠폰이 없습니다.'));return;}
+  list.forEach(function(c){var r=el('div',null,'row'),a=el('div');a.appendChild(el('b',c.rank+'등 · '+c.name));a.appendChild(el('div',c.expires+' 까지','small'));
+    r.appendChild(a);r.appendChild(el('span',c.usable?'사용 가능':'다음 방문부터','small'));l.appendChild(r);});}
+function phone(){var p=digits($('phone').value);if(!/^010\d{8}$/.test(p)){$('msg').textContent='휴대폰 번호 11자리를 확인해 주세요.';return null;}return p;}
+$('spin').onclick=function(){var p=phone();if(!p)return;if(!$('agree').checked){$('msg').textContent='필수 동의에 체크해 주세요.';return;}
+  var b=$('spin');b.disabled=true;$('msg').textContent='';
+  rpc('ev_spin',{p_phone:p,p_device:device(),p_marketing:$('mkt').checked,p_agree:true}).then(function(j){
+    if(j.error==='today'){$('msg').textContent='오늘은 이미 참여하셨어요. 다음 방문 때 또 돌려주세요!';coupons(j.coupons);b.disabled=false;return;}
+    if(!j.ok)throw new Error(j.error);
+    var slice=(j.rank-1)+(Math.random()<.5?0:5), want=360-(slice*36+18);
+    rot+=360*5+((want-rot%360)+360)%360;$('wheel').style.transform='rotate('+rot+'deg)';
+    $('wheel').scrollIntoView({behavior:'smooth',block:'center'});
+    setTimeout(function(){$('msg').textContent='🎉 '+j.rank+'등 '+j.name+' 당첨!';coupons(j.coupons);b.disabled=false;$('msg').scrollIntoView({block:'center'});},4200);
+  }).catch(function(){$('msg').textContent='연결이 안 됩니다. 잠시 후 다시 눌러 주세요.';b.disabled=false;});};
+$('mine').onclick=function(){var p=phone();if(!p)return;$('msg').textContent='';rpc('ev_my',{p_phone:p}).then(function(j){coupons(j.coupons);}).catch(function(){$('msg').textContent='연결이 안 됩니다.';});};
+rpc('ev_public').then(function(j){$('days').textContent=j.days;
+  j.prizes.forEach(function(x){var r=el('div',null,'row');r.appendChild(el('b',x.rank+'등'));r.appendChild(el('span',x.name));$('prizes').appendChild(r);});
+  var u=j.video||'', m=u.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/), v=$('video'), n;
+  if(m){n=el('iframe');n.src='https://www.youtube-nocookie.com/embed/'+m[1]+'?playsinline=1&rel=0';n.allow='autoplay; encrypted-media; picture-in-picture';n.allowFullscreen=true;n.title='수라일미 홍보영상';
+    if(/shorts\//.test(u))v.style.cssText='aspect-ratio:9/16;max-width:300px;margin:0 auto';}
+  else if(/^https:\/\/\S+\.mp4$/i.test(u)){n=el('video');n.src=u;n.controls=true;n.playsInline=true;}
+  if(n){v.appendChild(n);v.hidden=false;}
+}).catch(function(){});
+</script></body></html>

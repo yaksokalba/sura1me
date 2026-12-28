@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>룰렛 이벤트 관리 (사장)</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap"><h1>이벤트 관리</h1>
+<div class="card" id="need" hidden><p>먼저 헤이콜 본사 관리 화면에 로그인한 뒤, <b>같은 탭에서</b> 이 화면으로 돌아오세요.</p>
+<p><a href="../ops/admin.html">① 본사 관리 로그인 열기</a></p><p class="small">로그인하면 주소창에 …/sura1me/event/admin.html 을 입력하거나 뒤로 가기를 눌러 돌아옵니다.</p><button class="sub" onclick="location.reload()">② 다시 확인</button></div>
+<div id="app" hidden>
+<div class="card"><h2>현황</h2><div id="stats"></div></div>
+<div class="card"><h2>직원 번호(PIN)</h2><p class="small" id="pinstate"></p><input id="pin" type="password" inputmode="numeric" placeholder="숫자 4~8자리" autocomplete="new-password"><button class="wide" id="savepin">직원 번호 저장</button></div>
+<div class="card"><h2>상품·확률·영상</h2><table><thead><tr><th>상품 이름</th><th style="width:70px">확률%</th><th style="width:70px">월한도</th></tr></thead><tbody id="prizes"></tbody></table>
+<p class="small">확률 합계는 100. 월한도 0은 제한 없음.</p><input id="video" type="text" placeholder="홍보영상 유튜브 주소"><button class="wide" id="save">저장</button></div>
+<div class="card"><h2>문자 발송용 번호</h2><button class="sub" id="copy">광고 동의 번호 복사</button>
+<p class="small">광고 동의한 번호만 복사됩니다. 문자에는 (광고)·가게명·080 무료수신거부를 넣고, 밤 9시~아침 8시에는 보내지 마세요.</p></div>
+<div class="card"><h2>백업·복원</h2><button class="sub" id="backup">백업 파일 받기</button> <button class="sub" id="restore">백업에서 복원</button><input type="file" id="file" accept=".json" hidden>
+<p class="small">일주일에 한 번 받아 두세요. 복원은 지워진 자료만 되살리고 지금 자료는 덮어쓰지 않습니다. 파일에 손님 번호가 있으니 남에게 보내지 마세요.</p></div>
+<div class="card"><h2>손님 목록</h2><table><thead><tr><th>번호</th><th>광고</th><th>참여/사용</th><th></th></tr></thead><tbody id="members"></tbody></table></div>
+</div><p class="msg" id="msg" style="position:sticky;bottom:8px"></p></div>
+<script src="common.js"></script>
+<script>
+var T='';try{T=sessionStorage.getItem('hq')||'';}catch(e){}
+var D=null, ERR={sum:'확률 합계가 100이 되어야 합니다.',prizes:'상품 이름과 숫자를 확인해 주세요.',pinformat:'숫자 4~8자리로 정해 주세요.'};
+function call(action,data){return rpc('ev_admin',{p_token:T,p_action:action,p_data:data||{}}).then(function(j){
+  if(j.error==='login'){$('app').hidden=true;$('need').hidden=false;}else if(!j.ok)$('msg').textContent=ERR[j.error]||'처리하지 못했습니다.';return j;}).catch(function(){$('msg').textContent='연결이 안 됩니다.';return {};});}
+function render(j){D=j;$('app').hidden=false;var s=j.stats;
+  $('stats').textContent='손님 '+s.members+'명 (광고 동의 '+s.marketing+') · 오늘 참여 '+s.today+' · 쿠폰 발급 '+s.issued+' / 사용 '+s.used;
+  $('pinstate').textContent=j.has_pin?'설정되어 있습니다. 바꾸려면 새 번호를 저장하세요.':'아직 없습니다. 정해야 직원이 쿠폰을 사용 처리할 수 있습니다.';
+  $('video').value=j.video_url;var p=$('prizes');p.textContent='';
+  j.prizes.forEach(function(x){var tr=el('tr');[['text',x.name],['number',x.pct],['number',x.cap||0]].forEach(function(f){var td=el('td'),i=el('input');i.type=f[0];i.value=f[1];if(f[0]==='number'){i.step='any';i.min='0';}i.style.fontSize='15px';i.style.padding='6px';td.appendChild(i);tr.appendChild(td);});p.appendChild(tr);});
+  var m=$('members');m.textContent='';j.members.forEach(function(x){var tr=el('tr');tr.appendChild(el('td',x.phone));tr.appendChild(el('td',x.marketing?'동의':'-'));tr.appendChild(el('td',x.spins+'/'+x.used));
+    var td=el('td');function btn(t,a,q){var b=el('button',t,'sub');b.onclick=function(){if(confirm(x.phone+' '+q))call(a,{phone:x.phone}).then(function(j){if(j.ok)render(j);});};td.appendChild(b);}
+    if(x.marketing)btn('거부','optout','광고 수신거부 처리할까요?');btn('삭제','delete','손님 정보와 쿠폰을 모두 삭제할까요?');tr.appendChild(td);m.appendChild(tr);});}
+function done(t){return function(j){if(j.ok){render(j);$('msg').textContent=t;}};}
+$('save').onclick=function(){var pz=Array.prototype.map.call($('prizes').rows,function(r,i){var a=r.querySelectorAll('input');return {rank:i+1,name:a[0].value.trim(),pct:Number(a[1].value),cap:Math.floor(Number(a[2].value))};});
+  call('save',{prizes:pz,video_url:$('video').value.trim()}).then(done('저장했습니다.'));};
+$('savepin').onclick=function(){call('pin',{pin:$('pin').value}).then(function(j){if(j.ok){$('pin').value='';done('직원 번호를 저장했습니다.')(j);}});};
+$('copy').onclick=function(){var l=D.members.filter(function(x){return x.marketing;}).map(function(x){return x.phone;});
+  navigator.clipboard.writeText(l.join('\n')).then(function(){$('msg').textContent=l.length+'개 번호를 복사했습니다.';});};
+$('backup').onclick=function(){call('backup').then(function(j){if(!j.ok)return;var a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));a.download='suraillmi-event-'+j.at.slice(0,10)+'.json';a.click();$('msg').textContent='손님 '+j.members.length+'명을 백업했습니다.';});};
+$('restore').onclick=function(){$('file').click();};
+$('file').onchange=function(){var f=this.files[0];this.value='';if(!f)return;f.text().then(function(t){var d=JSON.parse(t);if(!d.members||!d.coupons)throw 0;
+  return call('restore',d).then(function(j){if(!j.ok)return;var msg='손님 '+j.members+'명, 쿠폰 '+j.coupons+'장을 되살렸습니다.';call('load').then(done(msg));});}).catch(function(){$('msg').textContent='백업 파일이 아닙니다.';});};
+if(!T)$('need').hidden=false;else call('load').then(function(j){if(j.ok)render(j);});
+</script></body></html>

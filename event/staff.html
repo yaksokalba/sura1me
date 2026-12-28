@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>쿠폰 사용확인 (직원)</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap"><h1>쿠폰 사용확인</h1>
+<div class="card"><input id="pin" type="password" inputmode="numeric" placeholder="직원 번호(PIN)" autocomplete="off">
+<input id="phone" type="tel" inputmode="numeric" placeholder="손님 휴대폰 번호"><button class="wide" id="find">쿠폰 조회</button><p class="msg" id="msg"></p></div>
+<div class="card" id="box" hidden><div id="list"></div></div></div>
+<script src="common.js"></script>
+<script>
+var ERR={nopin:'사장님 화면에서 직원 번호를 먼저 정해 주세요.',pin:'직원 번호가 틀렸습니다.',locked:'여러 번 틀려 10분간 잠겼습니다.',nomember:'등록되지 않은 번호입니다.',invalid:'이미 썼거나 기간이 지난 쿠폰입니다.',sameday:'오늘 받은 쿠폰은 다음 방문부터 사용할 수 있습니다.',oneperday:'이 손님은 오늘 이미 1장을 사용했습니다.'};
+var phone='';
+function show(list){$('box').hidden=false;var l=$('list');l.textContent='';
+  if(!list.length){l.appendChild(el('p','사용할 쿠폰이 없습니다.'));return;}
+  list.forEach(function(c){var r=el('div',null,'row'),a=el('div');a.appendChild(el('b',c.rank+'등 · '+c.name));a.appendChild(el('div',c.expires+' 까지','small'));r.appendChild(a);
+    if(c.usable){var b=el('button','사용 완료','sub');b.onclick=function(){if(confirm(c.name+' 쿠폰을 사용 처리할까요? 되돌릴 수 없습니다.'))go(c.id,c.name);};r.appendChild(b);}else r.appendChild(el('span','다음 방문부터','small'));l.appendChild(r);});}
+function go(use,name){$('msg').textContent='';rpc('ev_staff',{p_pin:$('pin').value,p_phone:phone,p_use:use}).then(function(j){
+  if(!j.ok){$('msg').textContent=ERR[j.error]||'처리하지 못했습니다.';if(!use)$('box').hidden=true;return;}
+  show(j.coupons);if(use)$('msg').textContent='✅ '+name+' 사용 처리했습니다.';}).catch(function(){$('msg').textContent='연결이 안 됩니다.';});}
+$('find').onclick=function(){phone=digits($('phone').value);go(null);};
+$('phone').oninput=function(){$('box').hidden=true;};
+</script></body></html>
