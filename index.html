@@ -849,35 +849,41 @@ function ccAuthFail(r){
 /* 카운터 알림: 초록 띠 — 확인을 눌러야 사라지고, 새 알림은 아래로 쌓이며, 남아 있는 동안 소리·진동 반복 */
 var alList = [], alTimer = 0;
 function alBeep(){ if(!alList.length){ clearInterval(alTimer); alTimer = 0; return; } try{ chime(); }catch(e){} try{ navigator.vibrate && navigator.vibrate([200, 100, 200]); }catch(e){} }
-function ccAlert(m){
-  var box = $('ccal'); if(!box) return;
+function ccAlert(m, noFetch){
+  var box = $('ccal'); if(!box) return null;
   var key = m.id ? String(m.id) : 'x' + Date.now();
-  if(alList.indexOf(key) >= 0) return;
+  if(alList.indexOf(key) >= 0) return null;
   alList.push(key);
   var d = el('div','al'), tx = el('div','tx', m.clean ? '🧹 청소 담당이 메시지를 보냈습니다' : '🛎 투숙객이 말을 보냈습니다');
   var tm = el('div','tm', hhmm(Date.now())); tx.appendChild(tm);
   var ok = el('button', null, '확인');
-  ok.onclick = function(){ var i = alList.indexOf(key); if(i >= 0) alList.splice(i, 1); if(d.parentNode) d.parentNode.removeChild(d); if(!alList.length){ clearInterval(alTimer); alTimer = 0; } };
+  var close = function(){ var i = alList.indexOf(key); if(i >= 0) alList.splice(i, 1); if(d.parentNode) d.parentNode.removeChild(d); if(!alList.length){ clearInterval(alTimer); alTimer = 0; } };
+  ok.onclick = close; tx.close = close;
   d.appendChild(tx); d.appendChild(ok); box.appendChild(d);
   alBeep(); if(!alTimer) alTimer = setInterval(alBeep, 4000);
-  if(m.id && ccReady()) ccPost({ action:'cc_log' }).then(function(r){
+  if(!noFetch && m.id && ccReady()) ccPost({ action:'cc_log' }).then(function(r){
     var ms = (r.status === 200 && r.data && r.data.msgs) || [];
-    for(var i = 0; i < ms.length; i++) if(String(ms[i].id) === String(m.id)){
-      var t = String(ms[i].text || '').replace(/^\[(투숙객 (요청|AI|음성)|청소)\] ?/, '');
-      if(t){ tx.firstChild.textContent = (m.clean ? '🧹 ' : '🛎 ') + t.slice(0, 80); }
-      break;
-    }
+    ccAlertFill(tx, m, ms);
   });
+  return tx;
 }
-function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 폰으로 갔을 때 카운터에도 알림
+function ccAlertFill(tx, m, ms){   // 알림에 실제 글을 채움. 카운터가 직원에게 보낸 말('[카운터→이름]')이면 알림을 닫음
+  for(var i = 0; i < ms.length; i++) if(String(ms[i].id) === String(m.id)){
+    var raw = String(ms[i].text || '');
+    if(!m.clean && raw.indexOf('[카운터→') === 0){ if(tx.close) tx.close(); return; }
+    var t = raw.replace(/^\[(투숙객 (요청|AI|음성)|청소)\] ?/, '');
+    if(t){ tx.firstChild.textContent = (m.clean ? '🧹 ' : '🛎 ') + t.slice(0, 80); }
+    return;
+  }
+}
+function ccOnNew(m){   // 투숙객이 QR 화면에서 말한 내용이 직원 폰으로 갔을 때 카운터에도 알림 — 신호가 오면 먼저 바로 띄우고, 글은 한 번만 불러와 채움
   if(mode !== 'counter') return;
-  if(m.clean || !m.id || !ccReady()) ccAlert(m);
-  else ccPost({ action:'cc_log' }).then(function(r){   // 카운터가 직원에게 직접 보낸 말('[카운터→이름]')은 카운터에 초록 알림을 띄우지 않음
-    var ms = (r.status === 200 && r.data && r.data.msgs) || [], mine = false;
-    for(var i = 0; i < ms.length; i++) if(String(ms[i].id) === String(m.id)){ mine = String(ms[i].text || '').indexOf('[카운터→') === 0; break; }
-    if(!mine) ccAlert(m);
+  var tx = m.own ? null : ccAlert(m, true);
+  if(ccReady() && (m.id || ccOpen)) ccPost({ action:'cc_log' }).then(function(r){
+    var ms = (r.status === 200 && r.data && r.data.msgs) || [];
+    if(ms.length){ ccMsgs = ms; if(ccOpen && !trView && !calView && !recView && !rmView && !pgView && !jgView) ccDraw(); }
+    if(tx && m.id) ccAlertFill(tx, m, ms);
   });
-  if(ccReady() && ccOpen && !trView) ccLoad();
   if(m.clean && ccReady() && ccOpen && rmView) rmLoad();
   setTimeout(recCount, 1500);
 }
@@ -1534,6 +1540,25 @@ function rmDraw(main){
       });
     };
     p.appendChild(ao);
+    /* 수동 전체 처리: 청소완료 · 객실체크(입실체크) · 입실확인 (전체 퇴실 처리와 같은 방식) */
+    var bw = el('div'); bw.style.cssText = 'display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px';
+    [['done','전체 객실 청소완료 처리 (수동)'],['check','전체 객실 입실체크 처리 (수동)'],['in','전체 객실 입실확인 처리 (수동)']].forEach(function(x){
+      var k = x[0], bb = el('button','big', x[1]);
+      bb.style.cssText = 'background:' + RM_ST[k][1] + ';color:' + RM_ST[k][2];
+      bb.onclick = function(){
+        var t = rmData.filter(function(r){ return r.state !== k; });
+        if(!t.length){ toast('이미 모든 객실이 ' + RM_ST[k][0] + ' 상태입니다'); return; }
+        if(!confirm('전체 ' + t.length + '개 객실을 ' + RM_ST[k][0] + ' 처리합니다. 계속할까요?')) return;
+        bb.disabled = true; bb.textContent = '처리 중...';
+        Promise.all(t.map(function(rm){ return ccPost({ action:'rm_set', room_id:rm.id, state:k, by:'카운터' }).then(function(r){ return r.status === 200; }); })).then(function(res){
+          var ok = res.filter(Boolean).length;
+          toast(ok === t.length ? '전체 ' + ok + '개 객실 ' + RM_ST[k][0] + ' 처리 완료' : ok + '개 처리, ' + (t.length - ok) + '개 실패 – 다시 눌러 주세요');
+          rmLoad();
+        });
+      };
+      bw.appendChild(bb);
+    });
+    p.appendChild(bw);
     var memos = rmData.filter(function(x){ return x.memo; });
     var sm = el('div'); sm.style.cssText = 'border:2px solid #3a3a42;border-radius:12px;padding:10px 12px;margin:12px 0;background:#1c1c21';
     var st = el('div', null, '📝 메모 한눈에 보기 (' + memos.length + '개)'); st.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:6px'; sm.appendChild(st);
