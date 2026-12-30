@@ -1,4 +1,4 @@
-/* 수라일미 호출 - 알림 수신용 서비스 워커 */
+/* Hey Call - 알림 수신용 서비스 워커 */
 self.addEventListener('install', function(){ self.skipWaiting(); });
 self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
 
@@ -6,7 +6,7 @@ self.addEventListener('push', function(e){
   var d = {};
   try{ d = e.data ? e.data.json() : {}; }catch(_){}
   var table = d.table;
-  var title = d.title || '수라일미 호출';
+  var title = d.title || 'Hey Call';
   var body = d.body || (table ? table + '번 테이블 치워주세요' : '호출이 왔습니다');
 
   e.waitUntil((async function(){
